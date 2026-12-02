@@ -5,7 +5,8 @@ import TaramaSeridi from '../components/TaramaSeridi'
 import SesDugmesi from '../components/SesDugmesi'
 import { useKermesTarama } from '../lib/useKermesTarama'
 import { kermesGeriAlSay, kermesRapor, kermesSay } from '../lib/kermesVeri'
-import { listeToplami, sonucMesaji, sonucTuru, tl } from '../lib/kermes'
+import { kodDogrula, listeToplami, listedeMi, sonucMesaji, sonucTuru, TEKRAR_MESAJLARI, tl } from '../lib/kermes'
+import { yumusakUyari } from '../lib/kermesSes'
 import { onayla } from '../lib/kermesUyari'
 import { girdiSinifi, ikincilDugme } from '../lib/stil'
 
@@ -22,6 +23,8 @@ export default function KermesSayim() {
   const [hata, setHata] = useState('')
   const [geriAliniyor, setGeriAliniyor] = useState(false)
   const standRef = useRef('')
+  // Bu oturumda, seçili standda sayılan (ya da cevabı beklenen) kodlar: "stand|kod". Tekrar okutulursa sunucuya sorulmaz.
+  const sayilanlar = useRef(new Set())
 
   async function standlariYukle() {
     const c = await kermesRapor()
@@ -49,11 +52,29 @@ export default function KermesSayim() {
   const { serit, setSerit, bekleyen, tara: okut } = useKermesTarama({
     tur: 'say',
     islem: (kod, kaynak, ek) => kermesSay(kod, ek.standId, kaynak),
-    onSonuc: (json, { ek }) => {
+    onHata: (kod, ek) => sayilanlar.current.delete(`${ek.standId}|${kod}`),
+    onSonuc: (json, { kod, ek }) => {
+      if (json.sonuc !== 'ok') sayilanlar.current.delete(`${ek.standId}|${kod}`) // başka standda/oturumda sayılmış olabilir
       if (json.stand && ek.standId === standRef.current) setOzet({ adet: Number(json.stand.adet), toplam: Number(json.stand.toplam) })
       if (json.sonuc === 'ok') setOturum((l) => [...l, { kod: json.kod, deger: json.deger, standId: ek.standId }])
     },
   })
+
+  // Okutma girişi: bu oturumda bu standda zaten sayılmış fiş tekrar okutulursa sunucuya sorulmaz (sarı bilgi).
+  // Başka standda ya da önceki oturumda sayılmış fiş sunucuya gider ve eski "ZATEN SAYILDI" davranışı korunur.
+  function okutGiris(metin, kaynak) {
+    const d = kodDogrula(metin)
+    if (d.gecerli) {
+      const anahtar = `${standId}|${d.kod}`
+      if (listedeMi(sayilanlar.current, anahtar)) {
+        setSerit({ tur: 'uyari', ...TEKRAR_MESAJLARI.say, kod: d.kod })
+        yumusakUyari()
+        return
+      }
+      sayilanlar.current.add(anahtar)
+    }
+    okut(metin, kaynak, { standId })
+  }
 
   async function sonuGeriAl() {
     const son = oturum.at(-1)
@@ -73,6 +94,7 @@ export default function KermesSayim() {
         setSerit({ tur: t === 'ok' ? 'bilgi' : t, ...sonucMesaji(c.data.sonuc, { islem: 'geriSay', deger: c.data.deger }), kod: son.kod })
         if (c.data.sonuc === 'ok') {
           setOturum((l) => l.filter((f) => f.kod !== son.kod))
+          sayilanlar.current.delete(`${son.standId}|${son.kod}`)
           if (c.data.stand && son.standId === standRef.current) setOzet({ adet: Number(c.data.stand.adet), toplam: Number(c.data.stand.toplam) })
         }
       }
@@ -119,7 +141,7 @@ export default function KermesSayim() {
 
             {secili ? (
               <>
-                <KermesTara ref={tara} onScan={(kod, kaynak) => okut(kod, kaynak, { standId })} />
+                <KermesTara ref={tara} onScan={okutGiris} />
                 <TaramaSeridi serit={serit} />
                 <button
                   type="button"

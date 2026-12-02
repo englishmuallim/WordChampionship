@@ -10,8 +10,9 @@ import { bip, hataSesi, supheliSesi, titret, titretHata, titretOk, uyariSesi } f
 // Parametreler:
 //   islem(kod, kaynak, ek) -> kermesVeri sonucu   tur: 'sat' | 'say'
 //   onSonuc(json, { kod, kaynak, ek, belirsizdi }) : sunucu cevabı geldiğinde (başarı ve hata dahil)
+//   onHata(kod, ek) : bağlantı hatası/zaman aşımı (sunucu cevabı yok)
 //   kurtar(json) -> boolean : belirsiz bir kod için gelen "zaten ..." cevabı aslında bizim önceki isteğimiz mi?
-export function useKermesTarama({ islem, tur, onSonuc, kurtar }) {
+export function useKermesTarama({ islem, tur, onSonuc, kurtar, onHata }) {
   const [serit, setSerit] = useState(null)
   const [bekleyen, setBekleyen] = useState(0)
   const belirsiz = useRef(new Set())
@@ -19,7 +20,7 @@ export function useKermesTarama({ islem, tur, onSonuc, kurtar }) {
   const kuyruk = useRef(null)
 
   useEffect(() => {
-    guncel.current = { islem, tur, onSonuc, kurtar }
+    guncel.current = { islem, tur, onSonuc, kurtar, onHata }
   })
 
   const sesVeTitresim = useCallback((t, sonuc) => {
@@ -40,13 +41,14 @@ export function useKermesTarama({ islem, tur, onSonuc, kurtar }) {
 
   if (!kuyruk.current) {
     kuyruk.current = siraliKuyruk(async ({ kod, kaynak, ek }) => {
-      const { islem: yap, tur: islemTuru, onSonuc: son, kurtar: kurt } = guncel.current
+      const { islem: yap, tur: islemTuru, onSonuc: son, kurtar: kurt, onHata: hata } = guncel.current
       const c = await yap(kod, kaynak, ek)
       if (!c.ok) {
         if (c.ag) belirsiz.current.add(kod)
         const [baslik, ayrinti] = c.ag ? AG_HATASI_MESAJI : ['İŞLEM YAPILAMADI', c.mesaj]
         setSerit({ tur: 'hata', baslik, ayrinti, kod })
         sesVeTitresim('hata')
+        hata?.(kod, ek) // sunucu cevabı gelmedi: çağıran, kodu "işlemde" listesinden çıkarsın
         return
       }
       let json = c.data

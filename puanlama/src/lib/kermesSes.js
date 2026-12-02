@@ -55,6 +55,9 @@ export const uyariSesi = () => {
   nota(520, 0.18, 0.14, 0.7, 'square')
 }
 
+// Yumuşak, çok kısa bilgi sesi (örn. fiş zaten listede): alarm değildir
+export const yumusakUyari = () => nota(700, 0, 0.09, 0.22, 'sine')
+
 // ŞÜPHELİ (sayımda satılmamış fiş): üç kez tiz-pes alarm
 export const supheliSesi = () => {
   for (let i = 0; i < 3; i++) {

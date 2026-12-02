@@ -5,7 +5,8 @@ import TaramaSeridi from '../components/TaramaSeridi'
 import SesDugmesi from '../components/SesDugmesi'
 import { useKermesTarama } from '../lib/useKermesTarama'
 import { kermesGeriAlSat, kermesSat } from '../lib/kermesVeri'
-import { listeToplami, sonucMesaji, sonucTuru, tl } from '../lib/kermes'
+import { kodDogrula, listeToplami, listedeMi, sonucMesaji, sonucTuru, TEKRAR_MESAJLARI, tl } from '../lib/kermes'
+import { yumusakUyari } from '../lib/kermesSes'
 import { onayla } from '../lib/kermesUyari'
 import { ikincilDugme } from '../lib/stil'
 
@@ -15,19 +16,40 @@ export default function KermesKasa() {
   const [musteri, setMusteri] = useState([]) // mevcut müşterinin fişleri: { kod, deger }
   const [oturum, setOturum] = useState([]) // bu oturumda satılan tüm fişler (geri alma ve sayaç için)
   const [geriAliniyor, setGeriAliniyor] = useState(false)
+  // Mevcut müşterinin fiş kodları (liste + sunucuya gönderilmiş, cevabı beklenenler). Aynı fiş tekrar okutulursa sunucuya sorulmaz.
+  const musteriKodlari = useRef(new Set())
 
   const { serit, setSerit, bekleyen, tara: okut } = useKermesTarama({
     tur: 'sat',
     islem: (kod, kaynak) => kermesSat(kod, kaynak),
     // Belirsiz kodda "zaten satıldı" cevabı son 2 dakika içindeki satışsa, bizim cevabı gelmeyen önceki isteğimizdir.
     kurtar: (json) => json.sonuc === 'zaten_satildi' && Date.now() - new Date(json.satis_zamani).getTime() < 120000,
-    onSonuc: (json) => {
-      if (json.sonuc !== 'ok') return
+    onHata: (kod) => musteriKodlari.current.delete(kod), // bağlantı hatası: fiş işlenmedi, tekrar okutulabilsin
+    onSonuc: (json, { kod }) => {
+      if (json.sonuc !== 'ok') {
+        musteriKodlari.current.delete(kod) // başka müşteriden kalmış olabilir: kırmızı şerit gösterildi, listede değil
+        return
+      }
       const fis = { kod: json.kod, deger: json.deger }
       setMusteri((l) => [...l, fis])
       setOturum((l) => [...l, fis])
     },
   })
+
+  // Okutma girişi (okuyucu, elle ve kamera): bu müşterinin listesindeki fiş tekrar okutulursa sunucuya sorulmaz,
+  // sakin bir uyarı gösterilir. Listede olmayan ama sunucuda "zaten satılmış" çıkan fiş eskisi gibi KIRMIZI kalır.
+  function okutGiris(metin, kaynak) {
+    const d = kodDogrula(metin)
+    if (d.gecerli) {
+      if (listedeMi(musteriKodlari.current, d.kod)) {
+        setSerit({ tur: 'uyari', ...TEKRAR_MESAJLARI.sat, kod: d.kod })
+        yumusakUyari()
+        return
+      }
+      musteriKodlari.current.add(d.kod)
+    }
+    okut(metin, kaynak)
+  }
 
   async function sonuGeriAl() {
     const son = oturum.at(-1)
@@ -48,6 +70,7 @@ export default function KermesKasa() {
         if (c.data.sonuc === 'ok') {
           setOturum((l) => l.filter((f) => f.kod !== son.kod))
           setMusteri((l) => l.filter((f) => f.kod !== son.kod))
+          musteriKodlari.current.delete(son.kod)
         }
       }
     }
@@ -72,7 +95,7 @@ export default function KermesKasa() {
 
         <div className="grid gap-5 lg:grid-cols-2">
           <div className="space-y-4">
-            <KermesTara ref={tara} onScan={(kod, kaynak) => okut(kod, kaynak)} />
+            <KermesTara ref={tara} onScan={okutGiris} />
             <TaramaSeridi serit={serit} />
             <button
               type="button"
@@ -95,6 +118,7 @@ export default function KermesKasa() {
                 type="button"
                 onClick={() => {
                   setMusteri([])
+                  musteriKodlari.current.clear() // yeni müşteri: aynı fiş tekrar okutulursa kırmızı uyarı çıkar
                   tara.current?.odakla()
                 }}
                 className="bg-blue-600 hover:bg-blue-500 text-white font-bold text-lg rounded-xl px-5 py-4"

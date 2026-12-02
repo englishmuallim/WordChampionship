@@ -73,6 +73,7 @@ export function kaynakBelirle(tusZamanlari) {
 // ---------------------------------------------------------------------------------------------
 export const KAMERA_BEKLEME_MS = 3000 // aynı kod bu süre içinde tekrar gelirse yok sayılır
 export const KAMERA_ARALIK_MS = 100 // çözümleme denemeleri arası (yaklaşık 10 kare/sn)
+export const KAMERA_KIRPMA_EN_FAZLA = 960 // kırpılan bölgenin en geniş kenarı (px); daha büyükse orantılı küçültülür
 
 // Aynı kodun art arda (kamera saniyede birkaç kez yakalar) işlenmesini engeller.
 // gec(kod, simdi) -> true: işle (kayda alınır), false: yok say. Süre, SON İŞLENEN okumadan itibaren sayılır;
@@ -89,6 +90,64 @@ export function ciftOkumaKoruyucu(beklemeMs = KAMERA_BEKLEME_MS) {
     },
     sifirla: () => son.clear(),
   }
+}
+
+// Okuma çerçevesi: görüntü kutusunun genişliğinin %30'u, en:boy = 2:1 (barkod 34 x 12,5 mm ve altındaki numara için),
+// kutunun tam ortasında. %30: yan yana kesilmemiş fişlerin barkod merkezleri arası ~%29, barkodun kendisi ~%21 olduğundan
+// komşu fişin barkodu çerçeveye girmez. Çerçeve CSS'te (width %30, aspect-ratio 2/1) ve okuma bölgesi aşağıdaki fonksiyonda AYNI
+// sabitlerle hesaplanır; kullanıcının gördüğü çerçeve ile okunan bölge birebir aynı yerdir.
+export const KAMERA_CERCEVE_GENISLIK_ORANI = 0.3
+export const KAMERA_CERCEVE_EN_BOY = 2
+
+// Çerçevenin video karesindeki (GERÇEK çözünürlük) karşılığı.
+// videoW/videoH: video.videoWidth/videoHeight (kameranın gerçek karesi). kutuW/kutuH: ekranda görünen <video> kutusunun
+// boyutu (CSS px); video kutuyu object-fit: cover ile doldurur (orantılı büyütülür, taşan kısım kırpılır).
+// Dönen sx, sy, sw, sh video piksel birimindedir; yoksa/geçersizse null.
+export function kirpmaBolgesi({ videoW, videoH, kutuW, kutuH }) {
+  if (!(videoW > 0 && videoH > 0 && kutuW > 0 && kutuH > 0)) return null
+  const olcek = Math.max(kutuW / videoW, kutuH / videoH) // object-fit: cover
+  const gorunenW = videoW * olcek
+  const gorunenH = videoH * olcek
+  const solKayma = (kutuW - gorunenW) / 2 // taşan kısım iki yandan eşit kırpılır (object-position: center)
+  const ustKayma = (kutuH - gorunenH) / 2
+  const cw = kutuW * KAMERA_CERCEVE_GENISLIK_ORANI
+  const ch = cw / KAMERA_CERCEVE_EN_BOY
+  if (ch > kutuH) return null // kutu çerçeveyi alamayacak kadar basık: okuma yapılmaz
+  const cx = (kutuW - cw) / 2
+  const cy = (kutuH - ch) / 2
+  const sx = Math.max(0, (cx - solKayma) / olcek)
+  const sy = Math.max(0, (cy - ustKayma) / olcek)
+  const sw = Math.min(videoW - sx, cw / olcek)
+  const sh = Math.min(videoH - sy, ch / olcek)
+  return { sx, sy, sw, sh }
+}
+
+// İkinci emniyet: ZXing'in bulduğu barkodun konumu (result.getResultPoints()) kırpılan canvas'ta ORTADAKİ %50'lik
+// bölgede (x oranı 0,25 - 0,75, sınırlar dahil) değilse okuma kabul edilmez (komşu fişin kenardan görünen barkodu).
+// noktalar: { getX() } nesneleri (ZXing ResultPoint) ya da { x } nesneleri. Barkodun orta noktası = en küçük ve en büyük
+// x'in ortası (Code128'de başlangıç ve bitiş noktaları; tek nokta varsa o nokta). Nokta yoksa ya da biçim beklenmedikse
+// false döner: okuma sessizce yok sayılır.
+export const MERKEZ_ALT_ORAN = 0.25
+export const MERKEZ_UST_ORAN = 0.75
+export function merkezdeMi(noktalar, tuvalGenislik) {
+  if (!Array.isArray(noktalar) || noktalar.length === 0) return false
+  if (!(Number.isFinite(tuvalGenislik) && tuvalGenislik > 0)) return false
+  const xler = noktalar.map((n) => (typeof n?.getX === 'function' ? n.getX() : n?.x))
+  if (!xler.every((x) => typeof x === 'number' && Number.isFinite(x))) return false
+  const orta = (Math.min(...xler) + Math.max(...xler)) / 2
+  const oran = orta / tuvalGenislik
+  return oran >= MERKEZ_ALT_ORAN && oran <= MERKEZ_UST_ORAN
+}
+
+// Kasa/Sayım: okunan kod bu müşterinin / bu standın listesinde zaten var mı? (kaynak: Set ya da dizi)
+export function listedeMi(kaynak, kod) {
+  if (kaynak instanceof Set) return kaynak.has(kod)
+  return (kaynak ?? []).some((f) => (typeof f === 'string' ? f : f?.kod) === kod)
+}
+
+export const TEKRAR_MESAJLARI = {
+  sat: { baslik: 'ZATEN LİSTEDE', ayrinti: 'Bu fiş zaten bu müşterinin listesinde.' },
+  say: { baslik: 'ZATEN SAYILDI (bu listede)', ayrinti: 'Bu fiş bu standda zaten sayıldı; tekrar eklenmedi.' },
 }
 
 // Kamerada okunan metin geçerli bir fiş kodu mu? Değilse null (yanlış okuma SESSİZCE yok sayılır).
