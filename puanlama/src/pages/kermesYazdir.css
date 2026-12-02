@@ -1,0 +1,68 @@
+/* Kermes fiş yazdırma düzeni. Ölçüler mm: A4 210x297, kenar boşluğu 6 mm (üst/alt) ve 8 mm (yan). */
+@page { size: A4 portrait; margin: 0; }
+
+.yazdir-kok { background: #e5e7eb; color: #000; min-height: 100vh; }
+.yazdir-kok * { box-sizing: border-box; }
+
+.fis-sayfa {
+  width: 210mm;
+  height: 296mm;
+  padding: 6mm 8mm;
+  margin: 0 auto 6mm;
+  background: #fff;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  grid-template-rows: repeat(6, 1fr);
+  box-shadow: 0 1px 6px rgba(0,0,0,.3);
+  break-after: page;
+  page-break-after: always;
+}
+
+.fis {
+  position: relative;
+  border: 0.25mm dashed #444;      /* kesim çizgisi */
+  padding: 1.5mm;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: space-between;
+  overflow: hidden;
+  break-inside: avoid;
+  page-break-inside: avoid;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+  font-family: Arial, Helvetica, sans-serif;
+}
+
+/* Üst şerit: 12 mm logo + okul adı */
+.fis-ust { display: flex; align-items: center; gap: 1.5mm; height: 12mm; flex: none; }
+.fis-logo {
+  flex: none; width: 12mm; height: 12mm; border-radius: 50%;
+  background: #fff; overflow: hidden; display: flex; align-items: center; justify-content: center;
+  padding: 0.3mm; border: 0.2mm solid rgba(0,0,0,.25);
+}
+.fis-logo img { width: 100%; height: 100%; object-fit: contain; border-radius: 50%; display: block; }
+.fis-okul { display: flex; flex-direction: column; justify-content: center; line-height: 1.15; color: #000; min-width: 0; }
+.fis-okul b { display: block; white-space: nowrap; font-size: 7.9pt; font-weight: 700; }
+.fis-okul i { display: block; white-space: nowrap; font-size: 8.8pt; font-style: normal; font-weight: 700; margin-top: 0.5mm; }
+
+/* Orta: değer */
+.fis-deger { flex: none; text-align: center; font-size: 23pt; font-weight: 800; line-height: 1; color: #000; padding: 0.5mm 0; }
+
+/* Alt: beyaz barkod paneli. Yan boşluklar barkod için sessiz bölge (quiet zone) */
+.fis-panel {
+  flex: none; background: #fff; border-radius: 1mm;
+  padding: 1.5mm 5mm 1mm;           /* yan: 5 mm >= 10 modül (10 x 0,43 mm = 4,3 mm) */
+  display: flex; flex-direction: column; align-items: center;
+}
+.fis-barkod { display: block; width: 34mm; height: 12.5mm; }   /* 79 modül -> 0,43 mm / modül */
+.fis-numara { margin-top: 0.8mm; font-size: 10pt; font-weight: 700; letter-spacing: 0.6mm; color: #000; line-height: 1.1; font-family: "Courier New", monospace; }
+
+/* Ekran: sayfalar arası boşluk; yazdırmada kontrol çubuğu gizlenir */
+@media print {
+  html, body { background: #fff !important; }
+  .yazdir-kok { background: #fff; }
+  .yazdir-arac { display: none !important; }
+  .fis-sayfa { margin: 0; box-shadow: none; }
+  .fis-sayfa:last-child { break-after: auto; page-break-after: auto; }
+}

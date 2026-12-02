@@ -12,6 +12,11 @@ import Ranking from './pages/Ranking'
 import UnitResults from './pages/UnitResults'
 import OdevKontrolu from './pages/OdevKontrolu'
 import OdevOzeti from './pages/OdevOzeti'
+import KermesKasa from './pages/KermesKasa'
+import KermesSayim from './pages/KermesSayim'
+import KermesRapor from './pages/KermesRapor'
+import KermesFisUret from './pages/KermesFisUret'
+import KermesFisYazdir from './pages/KermesFisYazdir'
 
 // Tüm sayfaları saran kök: oturum bilgisi her sayfada kullanılabilir.
 function Kok() {
@@ -100,6 +105,13 @@ const router = createBrowserRouter([
           </ProtectedRoute>
         ),
       },
+      // Kermes (geçici modül): Kasa, Sayım ve Rapor yönetici + öğretmen; Fiş Üret ve Fiş Yazdır yalnızca yönetici.
+      { path: '/kermes', element: <Navigate to="/kermes/kasa" replace /> },
+      { path: '/kermes/kasa', element: <ProtectedRoute roles={['admin', 'teacher']}><KermesKasa /></ProtectedRoute> },
+      { path: '/kermes/sayim', element: <ProtectedRoute roles={['admin', 'teacher']}><KermesSayim /></ProtectedRoute> },
+      { path: '/kermes/rapor', element: <ProtectedRoute roles={['admin', 'teacher']}><KermesRapor /></ProtectedRoute> },
+      { path: '/kermes/uret', element: yonetici(<KermesFisUret />) },
+      { path: '/kermes/yazdir', element: yonetici(<KermesFisYazdir />) },
       { path: '*', element: <Navigate to="/" replace /> },
     ],
   },

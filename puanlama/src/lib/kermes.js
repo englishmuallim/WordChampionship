@@ -1,0 +1,333 @@
+// Kermes Fiş Sistemi: saf mantık (tarayıcıya ve veritabanına bağlı değildir; node --test ile sınanır).
+import JsBarcode from 'jsbarcode'
+import { csvOlustur } from './csv.js'
+
+// ---------------------------------------------------------------------------------------------
+// Sabitler (fişte görünen okul adı tek yerde)
+// ---------------------------------------------------------------------------------------------
+// Okul adı iki satır olarak (satır kırılması kesin; tarayıcıya bırakılmaz). OKUL_ADI tek satırlık biçimdir.
+export const OKUL_ADI_SATIRLARI = ['Boyacı Mahmut Ziylan', 'İmam Hatip Ortaokulu']
+export const OKUL_ADI = OKUL_ADI_SATIRLARI.join(' ')
+export const FIS_ALT_BASLIK = 'Kermes Fişi'
+
+export const DEGERLER = [5, 10, 20, 50, 100]
+export const KAYNAKLAR = ['okuyucu', 'kamera', 'elle']
+export const SAYFA_BASINA_FIS = 24 // A4: 4 sütun x 6 satır
+export const ZAMAN_ASIMI_MS = 10000
+export const GERI_ALMA_DAKIKA = 10 // veritabanındaki kermes_geri_alma_suresi() ile aynı olmalı
+
+// Fiş zemin renkleri (açık tonlar; barkod bölgesi her zaman beyaz kalır): sarı, yeşil, mavi, şeftali, lavanta
+export const DEGER_RENKLERI = { 5: '#fff2b3', 10: '#cfeecf', 20: '#cfe3ff', 50: '#ffd9b3', 100: '#e2d4f7' }
+
+export const tl = (n) => `${Number(n ?? 0).toLocaleString('tr-TR')} ₺`
+
+// ---------------------------------------------------------------------------------------------
+// Kod doğrulama (8 hane: 7 rastgele + 1 Luhn kontrol basamağı; veritabanı ile aynı kural)
+// ---------------------------------------------------------------------------------------------
+export function luhnGecerli(kod) {
+  if (typeof kod !== 'string' || !/^[0-9]+$/.test(kod)) return false
+  let toplam = 0
+  for (let i = 1; i <= kod.length; i++) {
+    let hane = Number(kod[kod.length - i])
+    if (i % 2 === 0) {
+      hane *= 2
+      if (hane > 9) hane -= 9
+    }
+    toplam += hane
+  }
+  return toplam % 10 === 0
+}
+
+// Okuyucu/klavye girdisindeki boşlukları (ve satır sonlarını) temizler
+export const kodTemizle = (metin) => String(metin ?? '').replace(/\s+/g, '')
+
+// { gecerli, kod, sonuc } — sonuc: 'gecersiz_format' | 'okuma_hatasi' (geçersizse)
+export function kodDogrula(metin) {
+  const kod = kodTemizle(metin)
+  if (!/^[0-9]{8}$/.test(kod)) return { gecerli: false, kod, sonuc: 'gecersiz_format' }
+  if (!luhnGecerli(kod)) return { gecerli: false, kod, sonuc: 'okuma_hatasi' }
+  return { gecerli: true, kod, sonuc: null }
+}
+
+// Yazarken verilen ipucu (boşsa sorun yok)
+export function kodIpucu(metin) {
+  const kod = kodTemizle(metin)
+  if (!kod) return ''
+  if (!/^[0-9]*$/.test(kod)) return 'Yalnızca rakam yazılmalı.'
+  if (kod.length > 8) return 'Numara 8 haneli olmalı.'
+  if (kod.length === 8 && !luhnGecerli(kod)) return 'Okuma hatası: kontrol basamağı tutmuyor.'
+  return ''
+}
+
+// Okutma kaynağı: tuş vuruşları çok hızlıysa USB okuyucu, değilse elle yazılmış sayılır.
+// (Kamera ileride kendi onScan çağrısında 'kamera' bildirir.)
+export function kaynakBelirle(tusZamanlari) {
+  const n = tusZamanlari.length
+  if (n < 6) return 'elle'
+  const ortalama = (tusZamanlari[n - 1] - tusZamanlari[0]) / (n - 1)
+  return ortalama <= 50 ? 'okuyucu' : 'elle'
+}
+
+// ---------------------------------------------------------------------------------------------
+// Kamera okuma (saf yardımcılar; kamera/tarayıcı gerektirmez)
+// ---------------------------------------------------------------------------------------------
+export const KAMERA_BEKLEME_MS = 3000 // aynı kod bu süre içinde tekrar gelirse yok sayılır
+export const KAMERA_ARALIK_MS = 100 // çözümleme denemeleri arası (yaklaşık 10 kare/sn)
+
+// Aynı kodun art arda (kamera saniyede birkaç kez yakalar) işlenmesini engeller.
+// gec(kod, simdi) -> true: işle (kayda alınır), false: yok say. Süre, SON İŞLENEN okumadan itibaren sayılır;
+// yok sayılan okuma süreyi uzatmaz (bağlantı hatasında fiş kamerada beklerse 3 sn sonra kendiliğinden yeniden denenir).
+export function ciftOkumaKoruyucu(beklemeMs = KAMERA_BEKLEME_MS) {
+  const son = new Map()
+  return {
+    gec(kod, simdi) {
+      const onceki = son.get(kod)
+      if (onceki !== undefined && simdi - onceki < beklemeMs) return false
+      son.set(kod, simdi)
+      for (const [k, t] of son) if (simdi - t >= beklemeMs) son.delete(k) // hafıza sınırlı kalsın
+      return true
+    },
+    sifirla: () => son.clear(),
+  }
+}
+
+// Kamerada okunan metin geçerli bir fiş kodu mu? Değilse null (yanlış okuma SESSİZCE yok sayılır).
+export function kameraKodu(metin) {
+  const d = kodDogrula(metin)
+  return d.gecerli ? d.kod : null
+}
+
+export function kameraGuvenliMi({ isSecureContext, hostname }) {
+  return Boolean(isSecureContext) || ['localhost', '127.0.0.1', '[::1]'].includes(hostname)
+}
+
+export const KAMERA_IZIN_MESAJI = 'Kamera izni verilmedi. Tarayıcı ayarlarından bu site için kamerayı etkinleştir.'
+export const KAMERA_HTTPS_MESAJI = 'Kamera yalnızca güvenli bağlantıda (https) çalışır.'
+
+// Kamera açılırken oluşan hatayı anlaşılır Türkçe mesaja çevirir
+export function kameraHataMesaji(hata, { guvenli = true, mediaDevicesVar = true } = {}) {
+  if (!guvenli) return KAMERA_HTTPS_MESAJI
+  if (!mediaDevicesVar) return 'Bu tarayıcı kamera erişimini desteklemiyor.'
+  switch (hata?.name) {
+    case 'NotAllowedError':
+    case 'PermissionDeniedError':
+    case 'SecurityError':
+      return KAMERA_IZIN_MESAJI
+    case 'NotFoundError':
+    case 'DevicesNotFoundError':
+    case 'OverconstrainedError':
+      return 'Kamera bulunamadı. Cihazda çalışan bir kamera olduğundan emin ol.'
+    case 'NotReadableError':
+    case 'TrackStartError':
+    case 'AbortError':
+      return 'Kamera açılamadı. Başka bir uygulama kullanıyor olabilir; onu kapatıp tekrar dene.'
+    default:
+      return 'Kamera açılamadı. Sayfayı yenileyip tekrar dene.'
+  }
+}
+
+// getUserMedia kısıtları: arka kamera tercih edilir (olmazsa herhangi biri); çözünürlük 1280x720 civarı.
+export function kameraKisitlari(deviceId = '') {
+  const video = { width: { ideal: 1280 }, height: { ideal: 720 } }
+  if (deviceId) video.deviceId = { exact: deviceId }
+  else video.facingMode = { ideal: 'environment' }
+  return { audio: false, video }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Sonuç kodları -> tür ve Türkçe mesaj
+// ---------------------------------------------------------------------------------------------
+// islem: 'sat' | 'say' | 'geriSat' | 'geriSay'
+const GERI_ALMA_SONUCLARI = ['geri_alinamaz', 'yetkisiz_geri_alma', 'sure_doldu']
+
+// 'ok' | 'uyari' | 'hata'
+export function sonucTuru(sonuc, islem) {
+  if (sonuc === 'ok') return 'ok'
+  if (GERI_ALMA_SONUCLARI.includes(sonuc)) return 'uyari'
+  if (islem === 'say' && sonuc === 'zaten_sayildi') return 'uyari'
+  return 'hata'
+}
+
+const ORTAK_MESAJLAR = {
+  bulunamadi: ['FİŞ BULUNAMADI', 'Bu numara sistemde yok.'],
+  okuma_hatasi: ['OKUMA HATASI', 'Numara yanlış okundu (kontrol basamağı tutmuyor). Tekrar okutun.'],
+  gecersiz_format: ['GEÇERSİZ NUMARA', 'Numara 8 haneli ve yalnızca rakam olmalı.'],
+  geri_alinamaz: ['GERİ ALINAMAZ', 'Fişin şu anki durumu bu geri almaya uygun değil.'],
+  yetkisiz_geri_alma: ['GERİ ALINAMAZ', 'Bu işlemi siz yapmadınız. Başkasının işlemini yalnızca yönetici geri alabilir.'],
+  sure_doldu: ['GERİ ALMA SÜRESİ DOLDU', `Öğretmen yalnızca ${GERI_ALMA_DAKIKA} dakika içinde geri alabilir. Yönetici geri alabilir.`],
+}
+
+const ISLEME_OZEL = {
+  sat: {
+    ok: (d) => [`SATILDI ${tl(d)}`, 'Fiş müşteriye verilebilir.'],
+    zaten_satildi: () => ['ZATEN SATILMIŞ', 'Bu fiş daha önce satılmış. Müşteriye vermeyin.'],
+    zaten_sayildi: () => ['ZATEN SAYILMIŞ', 'Bu fiş standda toplanıp sayılmış. Müşteriye vermeyin.'],
+  },
+  say: {
+    ok: (d) => [`SAYILDI ${tl(d)}`, 'Fiş stand toplamına eklendi.'],
+    supheli: () => ['ŞÜPHELİ: bu fiş satılmamış', 'Kasadan satılmamış bir fiş standa gelmiş. Sayıma katılmadı, kaydı tutuldu.'],
+    zaten_sayildi: () => ['ZATEN SAYILDI', 'Bu fiş daha önce sayılmış. Tekrar eklenmedi.'],
+    zaten_satildi: () => ['BEKLENMEYEN DURUM', 'Fişin durumu uygun değil.'],
+  },
+  geriSat: { ok: (d) => ['SATIŞ GERİ ALINDI', `${tl(d)} değerindeki fiş yeniden satılabilir.`] },
+  geriSay: { ok: (d) => ['SAYIM GERİ ALINDI', `${tl(d)} değerindeki fiş standdan düşüldü.`] },
+}
+
+export const AG_HATASI_MESAJI = ['OKUTULAMADI, TEKRAR OKUT', 'Bağlantı yok ya da sunucu cevap vermedi. Fiş işlenmemiş olabilir; tekrar okutun.']
+
+// { baslik, ayrinti }
+export function sonucMesaji(sonuc, { islem = 'sat', deger = 0 } = {}) {
+  const ozel = ISLEME_OZEL[islem]?.[sonuc]
+  if (ozel) {
+    const [baslik, ayrinti] = ozel(deger)
+    return { baslik, ayrinti }
+  }
+  const ortak = ORTAK_MESAJLAR[sonuc]
+  if (ortak) return { baslik: ortak[0], ayrinti: ortak[1] }
+  return { baslik: 'BEKLENMEYEN SONUÇ', ayrinti: 'Sunucudan tanınmayan bir cevap geldi. Tekrar deneyin.' }
+}
+
+// ---------------------------------------------------------------------------------------------
+// İstek yönetimi: sıralı kuyruk ve zaman aşımı
+// ---------------------------------------------------------------------------------------------
+// İsteklerin SIRASI bozulmasın diye bir seferde yalnızca biri işlenir; ekleme anında döner (girdiyi bekletmez).
+// isle(oge) hata fırlatsa bile kuyruk durmaz. onSayi(n): bekleyen + işlenen sayısı.
+export function siraliKuyruk(isle, onSayi = () => {}) {
+  let zincir = Promise.resolve()
+  let sayi = 0
+  return {
+    ekle(oge) {
+      sayi += 1
+      onSayi(sayi)
+      zincir = zincir
+        .then(() => isle(oge))
+        .catch(() => {})
+        .then(() => {
+          sayi -= 1
+          onSayi(sayi)
+        })
+      return zincir
+    },
+    sayi: () => sayi,
+  }
+}
+
+export class ZamanAsimiHatasi extends Error {
+  constructor() {
+    super('zaman asimi')
+    this.name = 'ZamanAsimiHatasi'
+  }
+}
+
+// fn(signal) belirtilen sürede bitmezse isteği iptal eder ve ZamanAsimiHatasi fırlatır.
+export async function zamanAsimli(fn, ms = ZAMAN_ASIMI_MS) {
+  const kontrol = new AbortController()
+  let zamanlayici
+  const zaman = new Promise((_, reddet) => {
+    zamanlayici = setTimeout(() => {
+      kontrol.abort()
+      reddet(new ZamanAsimiHatasi())
+    }, ms)
+  })
+  try {
+    return await Promise.race([fn(kontrol.signal), zaman])
+  } finally {
+    clearTimeout(zamanlayici)
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Toplamlar
+// ---------------------------------------------------------------------------------------------
+export const listeToplami = (liste) => liste.reduce((t, f) => t + Number(f.deger ?? 0), 0)
+
+// kermes_rapor().degerler -> toplam satırı
+export function degerlerToplami(degerler) {
+  const t = { basilan: 0, satilan: 0, sayilan: 0, basilan_tl: 0, satilan_tl: 0, sayilan_tl: 0 }
+  for (const d of degerler ?? []) for (const k of Object.keys(t)) t[k] += Number(d[k] ?? 0)
+  return t
+}
+
+export function zamanYaz(iso) {
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return ''
+  return d.toLocaleString('tr-TR', { timeZone: 'Europe/Istanbul', dateStyle: 'short', timeStyle: 'medium' })
+}
+
+// ---------------------------------------------------------------------------------------------
+// Yazdırma: sıralama, sayfalama, barkod
+// ---------------------------------------------------------------------------------------------
+// Önce değere, sonra koda göre (aynı değerli fişler yan yana basılır)
+export const fisleriSirala = (fisler) =>
+  [...fisler].sort((a, b) => a.denomination - b.denomination || (a.code < b.code ? -1 : a.code > b.code ? 1 : 0))
+
+export const sayfaSayisi = (fisAdedi, sayfaBasi = SAYFA_BASINA_FIS) => Math.ceil(fisAdedi / sayfaBasi)
+
+// baslaSayfa: 1'den başlar. kacSayfa: boş/null = sona kadar. Her sayfa en çok sayfaBasi fiştir.
+export function sayfalaraBol(fisler, { baslaSayfa = 1, kacSayfa = null, sayfaBasi = SAYFA_BASINA_FIS } = {}) {
+  const bas = Math.max(1, Math.floor(Number(baslaSayfa) || 1))
+  const toplam = sayfaSayisi(fisler.length, sayfaBasi)
+  const adet = kacSayfa === null || kacSayfa === '' ? toplam : Math.max(0, Math.floor(Number(kacSayfa) || 0))
+  const sayfalar = []
+  for (let s = bas; s < bas + adet && s <= toplam; s++) {
+    sayfalar.push(fisler.slice((s - 1) * sayfaBasi, s * sayfaBasi))
+  }
+  return sayfalar
+}
+
+// Code128 (sekiz haneli sayı için otomatik Code C). Çıktı, 1'lerin (çubuk) ardışık dizileri:
+// { modul: toplam modül sayısı, cubuklar: [[baslangic, genislik], ...] }. Kenar boşluğu (quiet zone) YOKTUR;
+// yazdırma düzeni bunu beyaz bir zeminle ekler.
+export function barkodCubuklari(kod) {
+  const nesne = {}
+  JsBarcode(nesne, kod, { format: 'CODE128', margin: 0, displayValue: false })
+  const veri = (nesne.encodings ?? []).map((e) => e.data).join('')
+  const cubuklar = []
+  let i = 0
+  while (i < veri.length) {
+    if (veri[i] === '1') {
+      let j = i
+      while (j < veri.length && veri[j] === '1') j++
+      cubuklar.push([i, j - i])
+      i = j
+    } else i++
+  }
+  return { modul: veri.length, cubuklar }
+}
+
+// ---------------------------------------------------------------------------------------------
+// CSV (rapor)
+// ---------------------------------------------------------------------------------------------
+export function standCsv(standlar) {
+  return csvOlustur(
+    [{ ad: 'Stand' }, { ad: 'Durum' }, { ad: 'Fiş adedi', sayi: true }, { ad: 'Ciro (₺)', sayi: true }],
+    (standlar ?? []).map((s) => [s.ad, s.aktif ? 'Aktif' : 'Pasif', Number(s.adet), Number(s.ciro)])
+  )
+}
+
+// kermes_rapor().degerler -> CSV (değer başına satır + toplam satırı)
+export function degerCsv(degerler) {
+  const t = degerlerToplami(degerler)
+  const satir = (ad, d) => [ad, d.basilan, d.satilan, d.sayilan, d.basilan_tl, d.satilan_tl, d.sayilan_tl].map((v, i) => (i === 0 ? v : Number(v)))
+  return csvOlustur(
+    [
+      { ad: 'Değer' },
+      { ad: 'Basılan', sayi: true },
+      { ad: 'Satılan', sayi: true },
+      { ad: 'Sayılan', sayi: true },
+      { ad: 'Basılan (₺)', sayi: true },
+      { ad: 'Satılan (₺)', sayi: true },
+      { ad: 'Sayılan (₺)', sayi: true },
+    ],
+    [...(degerler ?? []).map((d) => satir(`${d.deger} ₺`, d)), satir('Toplam', t)]
+  )
+}
+
+export function supheliCsv(supheliler) {
+  return csvOlustur(
+    [{ ad: 'Zaman' }, { ad: 'Fiş numarası' }, { ad: 'Stand' }, { ad: 'Kullanıcı' }, { ad: 'Kaynak' }],
+    (supheliler ?? []).map((s) => [zamanYaz(s.zaman), s.kod, s.stand ?? '', s.kullanici ?? '', s.kaynak])
+  )
+}
+
+export const csvAdi = (tur) => `kermes-${tur}-${new Date().toISOString().slice(0, 10)}.csv`

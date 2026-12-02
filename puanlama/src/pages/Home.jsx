@@ -12,6 +12,7 @@ const MENU = [
   { ad: 'Ödev Özeti', roller: ['admin', 'teacher'], yol: '/odev-ozeti' },
   { ad: 'Sezon ve Sınavlar', roller: ['admin'], yol: '/sezon-sinavlar' },
   { ad: 'Öğrenciler', roller: ['admin'], yol: '/ogrenciler' },
+  { ad: 'Kermes', roller: ['admin', 'teacher'], yol: '/kermes' },
 ]
 
 export default function Home() {
