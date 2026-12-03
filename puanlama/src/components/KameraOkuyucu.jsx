@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { BrowserMultiFormatReader } from '@zxing/browser'
-import { BarcodeFormat, DecodeHintType } from '@zxing/library'
+import { kodCozucuOlustur } from '../lib/kameraCoz'
 import {
   KAMERA_ARALIK_MS,
   KAMERA_CERCEVE_EN_BOY,
@@ -33,6 +32,7 @@ function akisiDurdur(akis) {
 export default function KameraOkuyucu({ onKod, kapat }) {
   const video = useRef(null)
   const tuval = useRef(null) // kırpılan bölgenin çizildiği, ekranda gösterilmeyen canvas
+  const donmusTuval = useRef(null) // dikey barkod denemesi için 90° döndürülmüş kopya (ekranda gösterilmez)
   const iz = useRef(null)
   const onKodRef = useRef(onKod)
   const koruyucu = useMemo(() => ciftOkumaKoruyucu(), [])
@@ -86,11 +86,8 @@ export default function KameraOkuyucu({ onKod, kapat }) {
         setKameralar(liste)
         setFener({ var: Boolean(parca.getCapabilities?.().torch), acik: false })
 
-        const ipuclari = new Map([
-          [DecodeHintType.POSSIBLE_FORMATS, [BarcodeFormat.CODE_128]],
-          [DecodeHintType.TRY_HARDER, true],
-        ])
-        const okuyucu = new BrowserMultiFormatReader(ipuclari)
+        const cozucu = kodCozucuOlustur()
+        let kare = 0
         for (let i = 0; i < 20 && !video.current; i++) await new Promise((r) => setTimeout(r, 50)) // <video> ilk çizimde hazır olsun
         const v = video.current
         if (!v) throw new Error('video yok')
@@ -113,11 +110,13 @@ export default function KameraOkuyucu({ onKod, kapat }) {
                 tuvalEl.height = Math.max(1, Math.round(b.sh * kucult))
                 // kırpma gerçek video pikselleri üzerinden (ekrandaki küçültülmüş boyuttan değil)
                 tuvalEl.getContext('2d', { willReadFrequently: true }).drawImage(v, b.sx, b.sy, b.sw, b.sh, 0, 0, tuvalEl.width, tuvalEl.height)
-                const sonuc = okuyucu.decodeFromCanvas(tuvalEl)
+                // Yatay (0° ve 180°) her karede; dikey (90°/270°) için 90° döndürülmüş deneme her ikinci karede (pil/ısınma)
+                const okunan = cozucu(tuvalEl, donmusTuval.current, kare++ % 2 === 1)
                 // İkinci emniyet: barkod, kırpılan bölgenin ortadaki %50'sinde değilse (komşu fiş) hiçbir şey yapılmaz.
                 // Konum bilgisi yoksa da okuma sessizce yok sayılır.
-                const merkezde = sonuc && merkezdeMi(sonuc.getResultPoints(), tuvalEl.width)
-                const kod = merkezde ? kameraKodu(sonuc.getText()) : null
+                // Noktalar, okumanın yapıldığı canvas'a göre (dikeyde döndürülmüş canvas) hesaplanır.
+                const merkezde = okunan && merkezdeMi(okunan.sonuc.getResultPoints(), okunan.tuval.width, okunan.tuval.height)
+                const kod = merkezde ? kameraKodu(okunan.sonuc.getText()) : null
                 // yanlış okuma: sessizce yok say; 3 sn içinde aynı kod: yok say
                 if (kod && koruyucu.gec(kod, Date.now())) {
                   setYesil(true)
@@ -202,6 +201,7 @@ export default function KameraOkuyucu({ onKod, kapat }) {
             }}
           />
           <canvas ref={tuval} className="hidden" />
+          <canvas ref={donmusTuval} className="hidden" />
           {!hazir && <p className="absolute inset-0 flex items-center justify-center bg-black/60 text-white text-lg">Kamera açılıyor…</p>}
           {hazir && <p className="absolute bottom-1 left-0 right-0 text-center text-xs text-white/80">Barkodu çerçevenin içine alın</p>}
         </div>

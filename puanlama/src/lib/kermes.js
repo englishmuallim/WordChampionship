@@ -92,12 +92,12 @@ export function ciftOkumaKoruyucu(beklemeMs = KAMERA_BEKLEME_MS) {
   }
 }
 
-// Okuma çerçevesi: görüntü kutusunun genişliğinin %30'u, en:boy = 2:1 (barkod 34 x 12,5 mm ve altındaki numara için),
-// kutunun tam ortasında. %30: yan yana kesilmemiş fişlerin barkod merkezleri arası ~%29, barkodun kendisi ~%21 olduğundan
-// komşu fişin barkodu çerçeveye girmez. Çerçeve CSS'te (width %30, aspect-ratio 2/1) ve okuma bölgesi aşağıdaki fonksiyonda AYNI
+// Okuma çerçevesi: görüntü kutusunun genişliğinin %55'i, en:boy = 1,6:1 (barkod 34 x 12,5 mm ve altındaki numara için;
+// fişler tek tek kesildiğinden komşu fiş sorunu yok), kutunun tam ortasında. Çerçeve CSS'te (width %55, aspect-ratio 1,6/1)
+// ve okuma bölgesi aşağıdaki fonksiyonda AYNI
 // sabitlerle hesaplanır; kullanıcının gördüğü çerçeve ile okunan bölge birebir aynı yerdir.
-export const KAMERA_CERCEVE_GENISLIK_ORANI = 0.3
-export const KAMERA_CERCEVE_EN_BOY = 2
+export const KAMERA_CERCEVE_GENISLIK_ORANI = 0.55
+export const KAMERA_CERCEVE_EN_BOY = 1.6
 
 // Çerçevenin video karesindeki (GERÇEK çözünürlük) karşılığı.
 // videoW/videoH: video.videoWidth/videoHeight (kameranın gerçek karesi). kutuW/kutuH: ekranda görünen <video> kutusunun
@@ -122,21 +122,30 @@ export function kirpmaBolgesi({ videoW, videoH, kutuW, kutuH }) {
   return { sx, sy, sw, sh }
 }
 
-// İkinci emniyet: ZXing'in bulduğu barkodun konumu (result.getResultPoints()) kırpılan canvas'ta ORTADAKİ %50'lik
-// bölgede (x oranı 0,25 - 0,75, sınırlar dahil) değilse okuma kabul edilmez (komşu fişin kenardan görünen barkodu).
-// noktalar: { getX() } nesneleri (ZXing ResultPoint) ya da { x } nesneleri. Barkodun orta noktası = en küçük ve en büyük
-// x'in ortası (Code128'de başlangıç ve bitiş noktaları; tek nokta varsa o nokta). Nokta yoksa ya da biçim beklenmedikse
-// false döner: okuma sessizce yok sayılır.
+// İkinci emniyet: ZXing'in bulduğu barkodun konumu (result.getResultPoints()) okunan canvas'ta ORTADAKİ %50'lik bölgede
+// (hem x hem y oranı 0,25 - 0,75, sınırlar dahil) değilse okuma kabul edilmez (çerçevenin kenarından görünen başka barkod).
+// noktalar: { getX(), getY() } nesneleri (ZXing ResultPoint) ya da { x, y } nesneleri. Orta nokta = x'lerin ve y'lerin
+// en küçük ile en büyüğünün ortası. Code128'de iki nokta döner (başlangıç ve bitiş deseni, taranan satırda):
+//   - yatay barkod: x'ler barkodun iki ucu, y okunan satırdır (barkodun içinde) -> orta nokta barkodun orta çizgisi.
+//   - ters (180°) barkod: ZXing noktaların x'ini canvas'a göre geri çevirir; kabul aralığı simetrik olduğundan sonuç aynı.
+//   - dikey barkod: döndürülmüş canvas (genişlik/yükseklik yer değiştirmiş) ve onun koordinatları verilir; x taranan
+//     çizgidir (barkodun kalınlığı içinde), y barkodun iki ucudur. Aralık simetrik olduğundan döndürme sonucu etkilemez.
+// Nokta yoksa, beklenmedik biçimdeyse ya da boyut geçersizse false döner: okuma sessizce yok sayılır.
 export const MERKEZ_ALT_ORAN = 0.25
 export const MERKEZ_UST_ORAN = 0.75
-export function merkezdeMi(noktalar, tuvalGenislik) {
+export function merkezdeMi(noktalar, tuvalGenislik, tuvalYukseklik) {
   if (!Array.isArray(noktalar) || noktalar.length === 0) return false
   if (!(Number.isFinite(tuvalGenislik) && tuvalGenislik > 0)) return false
-  const xler = noktalar.map((n) => (typeof n?.getX === 'function' ? n.getX() : n?.x))
-  if (!xler.every((x) => typeof x === 'number' && Number.isFinite(x))) return false
-  const orta = (Math.min(...xler) + Math.max(...xler)) / 2
-  const oran = orta / tuvalGenislik
-  return oran >= MERKEZ_ALT_ORAN && oran <= MERKEZ_UST_ORAN
+  if (!(Number.isFinite(tuvalYukseklik) && tuvalYukseklik > 0)) return false
+  const al = (n, yontem, alan) => (typeof n?.[yontem] === 'function' ? n[yontem]() : n?.[alan])
+  const xler = noktalar.map((n) => al(n, 'getX', 'x'))
+  const yler = noktalar.map((n) => al(n, 'getY', 'y'))
+  const sayi = (d) => d.every((v) => typeof v === 'number' && Number.isFinite(v))
+  if (!sayi(xler) || !sayi(yler)) return false
+  const ortaX = (Math.min(...xler) + Math.max(...xler)) / 2
+  const ortaY = (Math.min(...yler) + Math.max(...yler)) / 2
+  const icinde = (oran) => oran >= MERKEZ_ALT_ORAN && oran <= MERKEZ_UST_ORAN
+  return icinde(ortaX / tuvalGenislik) && icinde(ortaY / tuvalYukseklik)
 }
 
 // Kasa/Sayım: okunan kod bu müşterinin / bu standın listesinde zaten var mı? (kaynak: Set ya da dizi)

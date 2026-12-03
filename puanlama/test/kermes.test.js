@@ -243,10 +243,10 @@ test('kamera kısıtları: arka kamera tercihi, 1280x720, kayıtlı kamera varsa
 
 const yakin = (a, b, eps = 1e-6) => assert.ok(Math.abs(a - b) < eps, `${a} ~ ${b}`)
 
-test('kırpma bölgesi: yatay video (1280x720) 16:9 kutuda (560x315): çerçeve ortada, genişliğin %30, 2:1', () => {
+test('kırpma bölgesi: yatay video (1280x720) 16:9 kutuda (560x315): çerçeve ortada, genişliğin %55, 1,6:1', () => {
   const b = kirpmaBolgesi({ videoW: 1280, videoH: 720, kutuW: 560, kutuH: 315 })
-  yakin(b.sw, 1280 * 0.3) // kutu = video ölçeği 0,4375 -> çerçeve 168 px = video 384 px
-  yakin(b.sh, b.sw / 2)
+  yakin(b.sw, 1280 * 0.55) // kutu = video ölçeği 0,4375 -> çerçeve 308 px = video 704 px
+  yakin(b.sh, b.sw / 1.6)
   yakin(b.sx, (1280 - b.sw) / 2)
   yakin(b.sy, (720 - b.sh) / 2)
 })
@@ -254,8 +254,8 @@ test('kırpma bölgesi: yatay video (1280x720) 16:9 kutuda (560x315): çerçeve 
 test('kırpma bölgesi: dikey telefon (video 720x1280, kutu 390x234 cover): üst/alt taşan kısım hesaba katılır', () => {
   const b = kirpmaBolgesi({ videoW: 720, videoH: 1280, kutuW: 390, kutuH: 234 })
   // ölçek = 390/720; kutu videonun yalnızca ortadaki şeridini gösterir
-  yakin(b.sw, (390 * 0.3) / (390 / 720)) // 216
-  yakin(b.sh, b.sw / 2)
+  yakin(b.sw, (390 * 0.55) / (390 / 720)) // 396
+  yakin(b.sh, b.sw / 1.6)
   yakin(b.sx + b.sw / 2, 360) // yatayda video merkezi
   yakin(b.sy + b.sh / 2, 640) // dikeyde video merkezi
   // kutuda görünen şerit: videonun 234/ (390/720) = 432 px yüksekliği; çerçeve onun içinde kalmalı
@@ -265,28 +265,28 @@ test('kırpma bölgesi: dikey telefon (video 720x1280, kutu 390x234 cover): üst
 test('kırpma bölgesi: yatay video, kutu daha dar (4:3) ise yanlar taşar; çerçeve yine görünen bölgenin içinde ve ortada', () => {
   const b = kirpmaBolgesi({ videoW: 1920, videoH: 1080, kutuW: 400, kutuH: 300 })
   const olcek = 300 / 1080 // cover: yükseklik doldurur
-  yakin(b.sw, (400 * 0.3) / olcek)
+  yakin(b.sw, (400 * 0.55) / olcek)
   yakin(b.sx + b.sw / 2, 960)
   yakin(b.sy + b.sh / 2, 540)
   assert.ok(b.sx >= 0 && b.sx + b.sw <= 1920 && b.sy >= 0 && b.sy + b.sh <= 1080)
 })
 
-test('kırpma bölgesi: çerçeve her zaman 2:1, ortada ve video sınırları içinde (çok sayıda boyut)', () => {
-  assert.equal(KAMERA_CERCEVE_GENISLIK_ORANI, 0.3)
-  assert.equal(KAMERA_CERCEVE_EN_BOY, 2)
+test('kırpma bölgesi: çerçeve her zaman 1,6:1, ortada ve video sınırları içinde (çok sayıda boyut)', () => {
+  assert.equal(KAMERA_CERCEVE_GENISLIK_ORANI, 0.55)
+  assert.equal(KAMERA_CERCEVE_EN_BOY, 1.6)
   const videolar = [[640, 480], [1280, 720], [1920, 1080], [720, 1280], [1080, 1920], [480, 640], [3840, 2160]]
   const kutular = [[390, 234], [560, 315], [640, 320], [320, 200], [900, 320], [360, 240]]
   for (const [vw, vh] of videolar) {
     for (const [kw, kh] of kutular) {
       const b = kirpmaBolgesi({ videoW: vw, videoH: vh, kutuW: kw, kutuH: kh })
       assert.ok(b, `${vw}x${vh} / ${kw}x${kh}`)
-      yakin(b.sw / b.sh, 2, 1e-6)
+      yakin(b.sw / b.sh, 1.6, 1e-6)
       assert.ok(b.sx >= -1e-9 && b.sy >= -1e-9 && b.sx + b.sw <= vw + 1e-9 && b.sy + b.sh <= vh + 1e-9)
       yakin(b.sx + b.sw / 2, vw / 2, 1e-6)
       yakin(b.sy + b.sh / 2, vh / 2, 1e-6)
-      // kutudaki çerçeve genişliği = kutunun %30'u
+      // kutudaki çerçeve genişliği = kutunun %55'i
       const olcek = Math.max(kw / vw, kh / vh)
-      yakin(b.sw * olcek, kw * 0.3, 1e-6)
+      yakin(b.sw * olcek, kw * 0.55, 1e-6)
     }
   }
 })
@@ -294,7 +294,7 @@ test('kırpma bölgesi: çerçeve her zaman 2:1, ortada ve video sınırları i�
 test('kırpma bölgesi: geçersiz boyut (video henüz hazır değil) ya da çok basık kutu için null', () => {
   assert.equal(kirpmaBolgesi({ videoW: 0, videoH: 0, kutuW: 400, kutuH: 300 }), null)
   assert.equal(kirpmaBolgesi({ videoW: 1280, videoH: 720, kutuW: 0, kutuH: 300 }), null)
-  assert.equal(kirpmaBolgesi({ videoW: 1280, videoH: 720, kutuW: 800, kutuH: 100 }), null) // çerçeve (120 px) kutuya sığmaz: 800 * 0.3 / 2 > 100
+  assert.equal(kirpmaBolgesi({ videoW: 1280, videoH: 720, kutuW: 800, kutuH: 100 }), null) // çerçeve yüksekliği 800 * 0.55 / 1.6 = 275 px > 100
 })
 
 test('listede mi kararı: Set ve dizi, kod eşleşmesi tam', () => {
@@ -320,38 +320,93 @@ test('tekrar mesajları: sakin, alarm içermeyen metinler', () => {
   assert.ok(!/vermeyin/i.test(TEKRAR_MESAJLARI.sat.ayrinti))
 })
 
-test('komşu fiş hesabı: çerçeve yarı genişliği, komşu barkodun en yakın kenarından küçük (komşu çerçeveye girmez)', () => {
-  const merkezlerArasi = 0.29 // görüntü genişliğine oranla, kesilmemiş yan yana fişler
-  const barkodGenisligi = 0.21
-  const komsuEnYakinKenar = merkezlerArasi - barkodGenisligi / 2 // 0,185
-  assert.ok(KAMERA_CERCEVE_GENISLIK_ORANI / 2 < komsuEnYakinKenar) // 0,15 < 0,185
-  // asıl barkod (%21) çerçeveye (%30) sığar
-  assert.ok(barkodGenisligi < KAMERA_CERCEVE_GENISLIK_ORANI)
+test('çerçeve barkodu rahat kapsar (barkod görüntü genişliğinin ~%21i; çerçeve %55)', () => {
+  const barkodOrani = 0.21 // görüntü genişliğine oranla (tipik çalışma mesafesi)
+  assert.ok(barkodOrani < KAMERA_CERCEVE_GENISLIK_ORANI)
+  // barkod + iki yan boşluk (10 modül = 99 modül): çerçeveye sığmalı
+  const bosluklu = barkodOrani * (99 / 79)
+  assert.ok(bosluklu < KAMERA_CERCEVE_GENISLIK_ORANI)
 })
 
-const nokta = (x) => ({ getX: () => x, getY: () => 10 })
+test('çerçeve masaüstü (en çok 640x320) ve telefon kutularına sığar; yalnızca çok basık kutuda null', () => {
+  const kutular = [[640, 320], [640, 360], [560, 315], [390, 234], [360, 203], [320, 180], [320, 200], [900, 320]]
+  for (const [kw, kh] of kutular) {
+    const kutuW = Math.min(kw, 640)
+    const b = kirpmaBolgesi({ videoW: 1280, videoH: 720, kutuW, kutuH: Math.min(kh, 320) })
+    assert.ok(b, `${kw}x${kh}`)
+    // çerçeve kutuya sığıyor: yükseklik = genişlik / 1,6
+    assert.ok((kutuW * KAMERA_CERCEVE_GENISLIK_ORANI) / KAMERA_CERCEVE_EN_BOY <= Math.min(kh, 320))
+  }
+  // sınır: kutu en:boy oranı 1,6 / 0,55 = 2,909'dan daha basıksa null
+  assert.equal(kirpmaBolgesi({ videoW: 1280, videoH: 720, kutuW: 640, kutuH: 640 / 2.9 }) === null, false)
+  assert.equal(kirpmaBolgesi({ videoW: 1280, videoH: 720, kutuW: 640, kutuH: 640 / 2.95 }), null)
+})
 
-test('merkezdeMi: ortadaki %50 (x oranı 0,25 - 0,75) kabul; kenarlar ve boş/geçersiz girdi reddedilir', () => {
-  // tuval 300 px: kabul aralığı 75 - 225
-  assert.equal(merkezdeMi([nokta(100), nokta(200)], 300), true) // orta 150
-  assert.equal(merkezdeMi([nokta(150)], 300), true) // tek nokta, tam merkez
-  assert.equal(merkezdeMi([{ x: 120 }, { x: 180 }], 300), true) // düz { x } biçimi
-  // sınırlar dahil
-  assert.equal(merkezdeMi([nokta(75)], 300), true)
-  assert.equal(merkezdeMi([nokta(225)], 300), true)
-  assert.equal(merkezdeMi([nokta(74.9)], 300), false)
-  assert.equal(merkezdeMi([nokta(225.1)], 300), false)
+test('dikey barkod sınırı: 34 mm uzunluk çerçeve yüksekliğine (genişliğin 0,55/1,6 = %34,4) sığmalı', () => {
+  const cerceveYuksekligiOrani = KAMERA_CERCEVE_GENISLIK_ORANI / KAMERA_CERCEVE_EN_BOY // görüntü genişliğine oranla
+  assert.ok(Math.abs(cerceveYuksekligiOrani - 0.34375) < 1e-9)
+  const barkodUzunlukOrani = 0.21 // yatay hâliyle görüntü genişliğinin %21'i (34 mm)
+  assert.ok(barkodUzunlukOrani * (99 / 79) < cerceveYuksekligiOrani) // boşluklarıyla sığar
+  // barkod uzunluğu görüntü genişliğinin 0,34375 * 79/99 = %27,4'ünü aşarsa dikey okuma için çerçeveye sığmaz
+  const enBuyukDikeyUzunluk = cerceveYuksekligiOrani * (79 / 99)
+  assert.ok(Math.abs(enBuyukDikeyUzunluk - 0.2743) < 1e-3)
+})
+
+// nokta(x, y): ZXing ResultPoint benzeri. Varsayılan y = ortada.
+const nokta = (x, y = 150) => ({ getX: () => x, getY: () => y })
+
+test('merkezdeMi: ortadaki %50 (x ve y oranı 0,25 - 0,75) kabul; kenarlar ve boş/geçersiz girdi reddedilir', () => {
+  // tuval 300 x 300: kabul aralığı 75 - 225 (her iki eksende)
+  assert.equal(merkezdeMi([nokta(100), nokta(200)], 300, 300), true) // orta 150, 150
+  assert.equal(merkezdeMi([nokta(150)], 300, 300), true) // tek nokta, tam merkez
+  assert.equal(merkezdeMi([{ x: 120, y: 140 }, { x: 180, y: 140 }], 300, 300), true) // düz { x, y } biçimi
+  // sınırlar dahil (x ve y)
+  assert.equal(merkezdeMi([nokta(75)], 300, 300), true)
+  assert.equal(merkezdeMi([nokta(225)], 300, 300), true)
+  assert.equal(merkezdeMi([nokta(150, 75)], 300, 300), true)
+  assert.equal(merkezdeMi([nokta(150, 225)], 300, 300), true)
+  assert.equal(merkezdeMi([nokta(74.9)], 300, 300), false)
+  assert.equal(merkezdeMi([nokta(225.1)], 300, 300), false)
+  assert.equal(merkezdeMi([nokta(150, 74.9)], 300, 300), false)
+  assert.equal(merkezdeMi([nokta(150, 225.1)], 300, 300), false)
   // kenara yakın: barkodun bir ucu ortada olsa bile orta noktası dışarıdaysa red
-  assert.equal(merkezdeMi([nokta(10), nokta(110)], 300), false) // orta 60 -> oran 0,2
-  assert.equal(merkezdeMi([nokta(190), nokta(290)], 300), false) // orta 240 -> oran 0,8
-  assert.equal(merkezdeMi([nokta(0), nokta(300)], 300), true) // tüm genişliği kaplayan barkod: orta 150
+  assert.equal(merkezdeMi([nokta(10), nokta(110)], 300, 300), false) // orta x 60 -> oran 0,2
+  assert.equal(merkezdeMi([nokta(190), nokta(290)], 300, 300), false) // orta x 240 -> oran 0,8
+  assert.equal(merkezdeMi([nokta(0), nokta(300)], 300, 300), true) // tüm genişliği kaplayan barkod: orta 150
   // boş, eksik, bozuk girdi: kabul edilmez (sessizce yok sayılır)
-  assert.equal(merkezdeMi([], 300), false)
-  assert.equal(merkezdeMi(undefined, 300), false)
-  assert.equal(merkezdeMi(null, 300), false)
-  assert.equal(merkezdeMi([nokta(150)], 0), false)
-  assert.equal(merkezdeMi([nokta(150)], NaN), false)
-  assert.equal(merkezdeMi([{ y: 5 }], 300), false)
-  assert.equal(merkezdeMi([nokta(NaN)], 300), false)
-  assert.equal(merkezdeMi('150', 300), false)
+  assert.equal(merkezdeMi([], 300, 300), false)
+  assert.equal(merkezdeMi(undefined, 300, 300), false)
+  assert.equal(merkezdeMi(null, 300, 300), false)
+  assert.equal(merkezdeMi([nokta(150)], 0, 300), false)
+  assert.equal(merkezdeMi([nokta(150)], 300, 0), false)
+  assert.equal(merkezdeMi([nokta(150)], 300), false) // yükseklik verilmedi
+  assert.equal(merkezdeMi([nokta(150)], NaN, 300), false)
+  assert.equal(merkezdeMi([{ y: 5 }], 300, 300), false) // x yok
+  assert.equal(merkezdeMi([{ x: 5 }], 300, 300), false) // y yok
+  assert.equal(merkezdeMi([nokta(NaN)], 300, 300), false)
+  assert.equal(merkezdeMi('150', 300, 300), false)
+})
+
+test('merkezdeMi: yatay barkod (tuval 480x300), ZXing\'in gerçek çıktısına benzer noktalarla', () => {
+  // yatay: iki nokta aynı satırda (y = 150), x'ler barkodun iki ucu
+  assert.equal(merkezdeMi([nokta(104, 150), nokta(368, 150)], 480, 300), true)
+  // ters (180°): ZXing x'leri canvas'a göre geri çevirir (375, 111): orta nokta simetrik, sonuç aynı
+  assert.equal(merkezdeMi([nokta(375, 150), nokta(111, 150)], 480, 300), true)
+  // sola kaymış barkod (orta x 97 / 480 = 0,20): red; ters hali (orta x 383 / 480 = 0,80): red
+  assert.equal(merkezdeMi([nokta(31, 149), nokta(163, 149)], 480, 300), false)
+  assert.equal(merkezdeMi([nokta(448, 149), nokta(316, 149)], 480, 300), false)
+  // barkod çerçevenin üst/alt kenarında (taranan satır y = 30 ya da 280): red
+  assert.equal(merkezdeMi([nokta(104, 30), nokta(368, 30)], 480, 300), false)
+  assert.equal(merkezdeMi([nokta(104, 280), nokta(368, 280)], 480, 300), false)
+})
+
+test('merkezdeMi: dikey barkod (döndürülmüş tuval 300x480): x taranan çizgi, y barkodun iki ucu', () => {
+  // gerçek ölçülen noktalar (90° ve 270°): x ~ 82-217, y = 240 -> döndürülmüş tuvalde orta (150, 240) -> 0,5 ve 0,5
+  assert.equal(merkezdeMi([nokta(82, 240), nokta(214, 240)], 300, 480), true)
+  assert.equal(merkezdeMi([nokta(217, 240), nokta(85, 240)], 300, 480), true)
+  // ters sonuç: yalnızca x'e bakılırsa 150/300 = 0,5 geçerdi; y de merkez dışındaysa red olmalı
+  assert.equal(merkezdeMi([nokta(150, 20), nokta(150, 100)], 300, 480), false) // y orta 60 / 480 = 0,125
+  assert.equal(merkezdeMi([nokta(150, 400), nokta(150, 470)], 300, 480), false) // y orta 435 / 480 = 0,91
+  // x'i çerçevenin kenarında kalan dikey barkod: red (ölçülen örnek: x 82-214 -> orta 148; sağ kenar örneği 39 / 300 -> 0,13)
+  assert.equal(merkezdeMi([nokta(39, 240), nokta(39, 240)], 300, 480), false)
 })
