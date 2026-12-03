@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {
   luhnGecerli, kodTemizle, kodDogrula, kodIpucu, kaynakBelirle, sonucTuru, sonucMesaji, siraliKuyruk, zamanAsimli,
   ZamanAsimiHatasi, listeToplami, degerlerToplami, fisleriSirala, sayfaSayisi, sayfalaraBol, barkodCubuklari,
-  standCsv, supheliCsv, degerCsv, ciftOkumaKoruyucu, kameraKodu, kameraGuvenliMi, kameraHataMesaji, kameraKisitlari, KAMERA_BEKLEME_MS, KAMERA_ARALIK_MS, kirpmaBolgesi, listedeMi, TEKRAR_MESAJLARI, KAMERA_CERCEVE_GENISLIK_ORANI, KAMERA_CERCEVE_EN_BOY, merkezdeMi, DEGERLER, DEGER_RENKLERI, tl, OKUL_ADI, OKUL_ADI_SATIRLARI,
+  standCsv, supheliCsv, degerCsv, ciftOkumaKoruyucu, kameraKodu, kameraGuvenliMi, kameraHataMesaji, kameraKisitlari, KAMERA_BEKLEME_MS, KAMERA_ARALIK_MS, kirpmaBolgesi, listedeMi, TEKRAR_MESAJLARI, KAMERA_CERCEVE_GENISLIK_ORANI, KAMERA_CERCEVE_EN_BOY, merkezdeMi, kodlarTamMi, degerAdetleri, kodlarCsv, kodDosyaAdi, kodListesiAyristir, haricTut, DEGERLER, DEGER_RENKLERI, tl, OKUL_ADI, OKUL_ADI_SATIRLARI,
 } from '../src/lib/kermes.js'
 
 // SQL tarafıyla aynı Luhn: 7 hane + kontrol basamağı
@@ -409,4 +409,113 @@ test('merkezdeMi: dikey barkod (döndürülmüş tuval 300x480): x taranan çizg
   assert.equal(merkezdeMi([nokta(150, 400), nokta(150, 470)], 300, 480), false) // y orta 435 / 480 = 0,91
   // x'i çerçevenin kenarında kalan dikey barkod: red (ölçülen örnek: x 82-214 -> orta 148; sağ kenar örneği 39 / 300 -> 0,13)
   assert.equal(merkezdeMi([nokta(39, 240), nokta(39, 240)], 300, 480), false)
+})
+
+// ---- Fiş kod listesi: indirme ve hariç tutma ----
+// Test kodları (Luhn geçerli): 99997777, 99997785, 99997793; sentetik, gerçek fiş kodu DEĞİL
+const K1 = '99997777'
+const K2 = '99997785'
+const K3 = '99997793'
+const fis = (code, denomination = 5, status = 'printed') => ({ code, denomination, status })
+
+test('kodlarTamMi: boş, geçersiz kod, tekrar ve sıra bozukluğunda tam değil', () => {
+  assert.deepEqual(kodlarTamMi([fis(K1), fis(K2), fis(K3)]), { tamam: true, neden: '' })
+  assert.equal(kodlarTamMi([]).neden, 'bos')
+  assert.equal(kodlarTamMi(null).neden, 'bos')
+  assert.equal(kodlarTamMi([fis(K1), fis('99997778')]).neden, 'gecersiz_kod') // Luhn tutmuyor
+  assert.equal(kodlarTamMi([fis(K1), fis(K1)]).neden, 'sira_veya_tekrar') // sayfa sınırında çift sayma
+  assert.equal(kodlarTamMi([fis(K2), fis(K1)]).neden, 'sira_veya_tekrar')
+})
+
+test('degerAdetleri: 5/10/20/50/100 ve toplam', () => {
+  const t = degerAdetleri([fis('a', 5), fis('b', 5), fis('c', 10), fis('d', 50), fis('e', 100), fis('f', 100), fis('g', 100), fis('h', 7)])
+  assert.deepEqual(t, { 5: 2, 10: 1, 20: 0, 50: 1, 100: 3, diger: 1, toplam: 8 })
+  assert.deepEqual(degerAdetleri([]), { 5: 0, 10: 0, 20: 0, 50: 0, 100: 0, diger: 0, toplam: 0 })
+  assert.equal(degerAdetleri(undefined).toplam, 0)
+})
+
+test('kodlarCsv: başlık satırı kod;deger;durum, BOM ve CRLF', () => {
+  const c = kodlarCsv([fis(K1, 5, 'printed'), fis(K2, 100, 'redeemed')])
+  assert.equal(c, `﻿kod;deger;durum\r\n${K1};5;printed\r\n${K2};100;redeemed\r\n`)
+  assert.equal(kodlarCsv([]), '﻿kod;deger;durum\r\n') // yalnızca başlık
+})
+
+test('kodDosyaAdi: kermes-kodlar-YYYY-MM-DD-SSDD.csv', () => {
+  assert.equal(kodDosyaAdi(new Date(2026, 11, 4, 9, 5)), 'kermes-kodlar-2026-12-04-0905.csv')
+  assert.equal(kodDosyaAdi(new Date(2027, 0, 31, 23, 59)), 'kermes-kodlar-2027-01-31-2359.csv')
+})
+
+test('kodListesiAyristir: indirilen biçim (BOM, başlık, CRLF) gidiş-dönüş', () => {
+  const csv = kodlarCsv([fis(K1), fis(K2, 10), fis(K3, 20)])
+  const r = kodListesiAyristir(csv)
+  assert.deepEqual([...r.kodlar].sort(), [K1, K2, K3])
+  assert.deepEqual([r.satir, r.gecerli, r.tekrar, r.gecersiz, r.baslikVar], [3, 3, 0, 0, true])
+})
+
+test('kodListesiAyristir: boş dosya ve yalnızca boşluk', () => {
+  for (const m of ['', '   \r\n\n  ', undefined, null]) {
+    const r = kodListesiAyristir(m)
+    assert.deepEqual([r.kodlar.size, r.satir, r.gecersiz, r.baslikVar], [0, 0, 0, false])
+  }
+  const yalnizBaslik = kodListesiAyristir('kod;deger;durum\r\n')
+  assert.deepEqual([yalnizBaslik.kodlar.size, yalnizBaslik.satir, yalnizBaslik.baslikVar], [0, 0, true])
+})
+
+test('kodListesiAyristir: başlıksız dosya (ilk satır da veridir), ilk sütun kod', () => {
+  const r = kodListesiAyristir(`${K1}\n${K2};10;sold\n${K3},20\n`)
+  assert.deepEqual([...r.kodlar].sort(), [K1, K2, K3])
+  assert.equal(r.baslikVar, false)
+  assert.equal(r.satir, 3)
+})
+
+test('kodListesiAyristir: kod sütunu ilk sütun olmasa da başlığa göre bulunur', () => {
+  const r = kodListesiAyristir(`deger,durum,KOD\n5,printed,${K1}\n10,sold,${K2}`)
+  assert.deepEqual([...r.kodlar].sort(), [K1, K2])
+  assert.equal(r.baslikVar, true)
+})
+
+test('kodListesiAyristir: tekrarlayan kodlar bir kez sayılır, tekrar sayısı raporlanır', () => {
+  const r = kodListesiAyristir(`kod\n${K1}\n${K1}\n${K2}\n${K1}\n`)
+  assert.deepEqual([r.gecerli, r.tekrar, r.gecersiz, r.satir], [2, 2, 0, 4])
+})
+
+test('kodListesiAyristir: boşluk, tırnak, CRLF/CR ve sekme ayırıcı', () => {
+  const r = kodListesiAyristir(`kod\t deger\r\n  ${K1} \t5\r\n"${K2}"\t10\r${K3}\t20`)
+  assert.deepEqual([...r.kodlar].sort(), [K1, K2, K3])
+  assert.equal(r.gecersiz, 0)
+})
+
+test('kodListesiAyristir: geçersiz Luhn, kısa, uzun, harfli satırlar sayılır ve alınmaz', () => {
+  const r = kodListesiAyristir(['kod', K1, '99997778', '1234567', '123456789', 'ABCDEFGH', '', ';5;x', K2].join('\n'))
+  assert.deepEqual([...r.kodlar].sort(), [K1, K2])
+  assert.equal(r.gecersiz, 5) // Luhn, 7 hane, 9 hane, harfli, boş ilk sütun (;5;x)
+  assert.equal(r.satir, 7) // tamamen boş satır atlanır
+})
+
+test('haricTut: liste yok/boş ise aynen; eşleşenleri çıkarır; hiç eşleşmezse hiçbirini; hepsi eşleşirse boş', () => {
+  const fisler = [fis(K1), fis(K2), fis(K3)]
+  assert.deepEqual(haricTut(fisler, null), { kalan: fisler, cikarilan: 0 })
+  assert.deepEqual(haricTut(fisler, new Set()), { kalan: fisler, cikarilan: 0 })
+  const bir = haricTut(fisler, new Set([K2]))
+  assert.deepEqual(bir.kalan.map((f) => f.code), [K1, K3])
+  assert.equal(bir.cikarilan, 1)
+  const hicbiri = haricTut(fisler, new Set(['11111118']))
+  assert.equal(hicbiri.cikarilan, 0)
+  assert.equal(hicbiri.kalan.length, 3)
+  const hepsi = haricTut(fisler, new Set([K1, K2, K3, '11111118']))
+  assert.deepEqual([hepsi.kalan.length, hepsi.cikarilan], [0, 3])
+  assert.equal(fisler.length, 3) // girdi değişmedi
+})
+
+test('hariç tutma sonrası sayfalama: sayfa numaraları hariç tutulmuş listeye göre', () => {
+  const eski = Array.from({ length: 48 }, (_, i) => fis(String(10000000 + i), 10))
+  const yeni = Array.from({ length: 30 }, (_, i) => fis(String(20000000 + i), 10))
+  const hepsi = [...eski, ...yeni].sort(() => 0) // sıra rastgele olabilir: aşağıda sıralanır
+  const haric = new Set(eski.map((f) => f.code))
+  const { kalan } = haricTut(hepsi, haric)
+  const sayfalar = sayfalaraBol(fisleriSirala(kalan))
+  assert.deepEqual(sayfalar.map((s) => s.length), [24, 6]) // 30 yeni fiş = 2 sayfa
+  assert.ok(sayfalar.flat().every((f) => f.code.startsWith('2')))
+  assert.equal(sayfalaraBol(fisleriSirala(kalan), { baslaSayfa: 2, kacSayfa: 1 })[0].length, 6)
+  assert.deepEqual(sayfalaraBol([]), []) // hepsi hariç: yazdırılacak sayfa yok
 })

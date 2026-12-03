@@ -364,6 +364,96 @@ export function barkodCubuklari(kod) {
 }
 
 // ---------------------------------------------------------------------------------------------
+// Fiş kod listesi: CSV indirme, hariç tutma listesi yükleme (yalnızca yönetici / Fiş Yazdır)
+// Bu kodlar GEÇERLİ FİŞ KODLARIDIR: depoya yazılmaz, yalnızca bellekte tutulur.
+// ---------------------------------------------------------------------------------------------
+// kermes_kodlari_getir çıktısının eksiksiz ve tutarlı olduğunu denetler: boş değil, her kod geçerli, kodlar
+// kesin artan sırada (tekrar yok, sayfalama atlaması/çift sayma yok). Biri bozuksa indirme YAPILMAMALIDIR.
+export function kodlarTamMi(fisler) {
+  if (!Array.isArray(fisler) || fisler.length === 0) return { tamam: false, neden: 'bos' }
+  let onceki = ''
+  for (const f of fisler) {
+    if (!kodDogrula(f?.code).gecerli) return { tamam: false, neden: 'gecersiz_kod' }
+    if (!(f.code > onceki)) return { tamam: false, neden: 'sira_veya_tekrar' }
+    onceki = f.code
+  }
+  return { tamam: true, neden: '' }
+}
+
+// { 5: n, 10: n, 20: n, 50: n, 100: n, diger: n, toplam: n }
+export function degerAdetleri(fisler) {
+  const t = { diger: 0, toplam: 0 }
+  for (const d of DEGERLER) t[d] = 0
+  for (const f of fisler ?? []) {
+    if (DEGERLER.includes(f.denomination)) t[f.denomination] += 1
+    else t.diger += 1
+    t.toplam += 1
+  }
+  return t
+}
+
+// Başlık satırı + kod, deger, durum. (Excel için BOM, ; ayırıcı, CRLF: csv.js ile aynı biçim)
+export function kodlarCsv(fisler) {
+  return csvOlustur(
+    [{ ad: 'kod' }, { ad: 'deger', sayi: true }, { ad: 'durum' }],
+    (fisler ?? []).map((f) => [f.code, Number(f.denomination), f.status])
+  )
+}
+
+// kermes-kodlar-YYYY-MM-DD-SSDD.csv (SSDD = saat ve dakika, yerel saat)
+export function kodDosyaAdi(tarih = new Date()) {
+  const iki = (n) => String(n).padStart(2, '0')
+  return `kermes-kodlar-${tarih.getFullYear()}-${iki(tarih.getMonth() + 1)}-${iki(tarih.getDate())}-${iki(tarih.getHours())}${iki(tarih.getMinutes())}.csv`
+}
+
+function hucreTemizle(hucre) {
+  let t = String(hucre ?? '').trim()
+  if (t.length >= 2 && t.startsWith('"') && t.endsWith('"')) t = t.slice(1, -1).replace(/""/g, '"')
+  return t.replace(/^'/, '').replace(/\s+/g, '')
+}
+
+// Yüklenen CSV'yi ayrıştırır (tarayıcıda; hiçbir yere gönderilmez). Ayırıcı ; , ya da sekme; CRLF/LF/CR; UTF-8 BOM olabilir.
+// "kod" (ya da "code") başlıklı sütun varsa o sütun, yoksa İLK sütun kod sayılır (başlıksız dosya: ilk satır da veridir).
+// Yalnızca 8 haneli ve Luhn'u geçen kodlar alınır.
+// Dönen: { kodlar: Set, satir (veri satırı), gecerli (benzersiz geçerli kod), tekrar, gecersiz, baslikVar }
+export function kodListesiAyristir(metin) {
+  const satirlar = String(metin ?? '')
+    .replace(/^\uFEFF/, '')
+    .split(/\r\n|\r|\n/)
+    .filter((s) => s.trim() !== '')
+  const kodlar = new Set()
+  let tekrar = 0
+  let gecersiz = 0
+  let baslikVar = false
+  let kolon = 0
+  let veri = satirlar
+  if (satirlar.length > 0) {
+    const ilk = satirlar[0].split(/[;,\t]/).map((h) => hucreTemizle(h).toLowerCase())
+    const i = ilk.findIndex((h) => h === 'kod' || h === 'code')
+    if (i >= 0) {
+      baslikVar = true
+      kolon = i
+      veri = satirlar.slice(1)
+    }
+  }
+  for (const satir of veri) {
+    const d = kodDogrula(hucreTemizle(satir.split(/[;,\t]/)[kolon]))
+    if (!d.gecerli) gecersiz += 1
+    else if (kodlar.has(d.kod)) tekrar += 1
+    else kodlar.add(d.kod)
+  }
+  return { kodlar, satir: veri.length, gecerli: kodlar.size, tekrar, gecersiz, baslikVar }
+}
+
+// Sunucudan gelen (değer/durum filtresinden geçmiş) liste, sıralama ve sayfalara bölmeden ÖNCE bu kodlardan arındırılır.
+// Dönen: { kalan, cikarilan }. Kod listesi yoksa/boşsa liste aynen döner.
+export function haricTut(fisler, haricKodlar) {
+  if (!haricKodlar || haricKodlar.size === 0) return { kalan: fisler, cikarilan: 0 }
+  const kalan = fisler.filter((f) => !haricKodlar.has(f.code))
+  return { kalan, cikarilan: fisler.length - kalan.length }
+}
+
+// ---------------------------------------------------------------------------------------------
 // CSV (rapor)
 // ---------------------------------------------------------------------------------------------
 export function standCsv(standlar) {
