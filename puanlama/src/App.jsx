@@ -17,6 +17,8 @@ import KermesSayim from './pages/KermesSayim'
 import KermesRapor from './pages/KermesRapor'
 import KermesFisUret from './pages/KermesFisUret'
 import KermesFisYazdir from './pages/KermesFisYazdir'
+import SonucReji from './pages/SonucReji'
+import SonucSahne from './pages/SonucSahne'
 
 // Tüm sayfaları saran kök: oturum bilgisi her sayfada kullanılabilir.
 function Kok() {
@@ -112,6 +114,9 @@ const router = createBrowserRouter([
       { path: '/kermes/rapor', element: <ProtectedRoute roles={['admin', 'teacher']}><KermesRapor /></ProtectedRoute> },
       { path: '/kermes/uret', element: yonetici(<KermesFisUret />) },
       { path: '/kermes/yazdir', element: yonetici(<KermesFisYazdir />) },
+      // Tören: Reji yalnızca yönetici. Sahne giriş istemez (perdedeki PC); yalnızca wc_sahne_durum() ile ekrandakini alır.
+      { path: '/reji', element: yonetici(<SonucReji />) },
+      { path: '/sahne', element: <SonucSahne /> },
       { path: '*', element: <Navigate to="/" replace /> },
     ],
   },
