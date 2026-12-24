@@ -1,5 +1,11 @@
-import { useEffect, useRef } from 'react'
-import { DERECE, YARISMALAR } from '../lib/sonuclar'
+import { useEffect, useRef, useState } from 'react'
+import dogmLogo from '../assets/DOGM_Logo.png'
+import gaziantepLogo from '../assets/gaziantep_logo.jpeg'
+import kuranGorseli from '../assets/Kuran.webp'
+import { OKUL_LOGOLARI } from '../lib/okulLogolari'
+import '@fontsource/playfair-display/900-italic.css'
+import '@fontsource/great-vibes/400.css'
+import { DERECE, HOS_TEKRAR_MS, boyutSinifi, okulBul } from '../lib/sonuclar'
 import './sonucEkran.css'
 
 // Konfeti: aktif olunca 9 sn yağar, anahtar değişince yeniden başlar.
@@ -38,37 +44,85 @@ function Konfeti({ aktif, anahtar }) {
   return <canvas ref={tuval} className="sn-konfeti" />
 }
 
-// Sahne ekranı. durum: wc_sahne_durum() sonucu ({ surum, kurum, ekran }). bekliyor: "Ve birinci…" bekleme anı.
-// key={surum} ile her yeni adımda animasyonlar baştan oynar; aynı sürümde içerik değişirse (isim düzeltmesi) yalnızca metin güncellenir.
+// Koordinatör okul satırı: logo (açık zeminli yumuşak kutuda), "Koordinatör Okul" ve okul adı.
+function OkulAlt({ okul, kucuk = false }) {
+  return (
+    <div className={`sn-okulalt${kucuk ? ' sn-okulalt-kucuk' : ''}`}>
+      <div className="sn-okul-logo">
+        <img src={OKUL_LOGOLARI[okul.id]} alt="" />
+      </div>
+      <div className="sn-okul-metin">
+        <div className="sn-okul-etiket">Koordinatör Okul</div>
+        <div className={`sn-okul-ad ${boyutSinifi(okul.ad, [34, 50, 80])}`}>{okul.ad}</div>
+      </div>
+    </div>
+  )
+}
+
+// Sahne ekranı. durum: wc_sahne_durum() sonucu ({ surum, vurgulu, yarisma_adi, alt_satir, ekran }).
+// bekliyor: "Ve birinci…" bekleme anı. key={surum} ile her yeni adımda animasyonlar baştan oynar;
+// aynı sürümde içerik değişirse (isim düzeltmesi) yalnızca metin güncellenir.
 export default function SonucEkran({ durum, bekliyor = false, fareGizli = false, children }) {
-  const kurum = durum?.kurum ?? ''
+  const vurgulu = durum?.vurgulu ?? ''
+  const yarisma = durum?.yarisma_adi ?? ''
+  const alt = durum?.alt_satir ?? ''
   const e = durum?.ekran ?? { tur: 'bekle' }
-  const ad = YARISMALAR[(e.yarisma ?? 1) - 1] ?? ''
+  const okul = durum?.okul ? okulBul(durum.okul) : null // seçilmediyse sahnede okul alanı hiç görünmez
+  const bekleEkrani = e.tur === 'bekle'
+
+  // "Hoş Geldiniz" giriş animasyonu HOS_TEKRAR_MS'de bir yeniden oynar: yalnızca o öğenin key'i değişir (yalnızca o yeniden
+  // oluşur). Durum sorgusu (saniyede bir) aynı durumu getirdiğinde bu bileşen hiç yeniden çizilmez; diğer öğeler yerinde kalır.
+  const [hosTur, setHosTur] = useState(0)
+  useEffect(() => {
+    if (!bekleEkrani) return undefined
+    const t = setInterval(() => setHosTur((n) => n + 1), HOS_TEKRAR_MS)
+    return () => clearInterval(t)
+  }, [bekleEkrani, durum?.surum])
+
+  // Vurgulu başlık (altın, süslü): her ekranda logoların arasındaki üst bantta. Boşsa hiç yer ayrılmaz (bant mutlak konumlu).
+  const vurguluYazi = vurgulu ? (
+    <div className={`sn-vurgulu sn-sakin sn-display sn-altin ${bekleEkrani ? 'sn-bekle-boy' : 'sn-kisa-boy'} ${boyutSinifi(vurgulu, [12, 18, 28])}`}>
+      {vurgulu}
+    </div>
+  ) : null
+  // Bekleme ekranında üst bantta (mutlak konum); sonuç ekranlarında yarışma adının hemen üstünde, onunla tek grup (akışta).
+  const vurguluBant = bekleEkrani && vurguluYazi ? <div className="sn-ustkap">{vurguluYazi}</div> : null
+  const grupla = (yarismaOgesi) =>
+    vurguluYazi || yarismaOgesi ? (
+      <div className="sn-grup">
+        {vurguluYazi}
+        {yarismaOgesi}
+      </div>
+    ) : null
   const kisiAd = (k) => (k?.isim ? k.isim : '—')
+  const yarismaSinifi = boyutSinifi(yarisma, [34, 56, 90])
+  const ustYarisma = yarisma ? <div className={`sn-ust ${boyutSinifi(yarisma, [40, 64, 100])}`}>{yarisma}</div> : null
+
   let govde
   if (e.tur === 'baslik') {
     govde = (
       <>
-        <div className="sn-ust">{kurum}</div>
-        <div className="sn-baslik">{ad}</div>
+        {grupla(yarisma ? <div className={`sn-yarisma sn-buyuk ${yarismaSinifi}`}>{yarisma}</div> : null)}
+        {alt && <div className={`sn-alt ${boyutSinifi(alt, [34, 56, 90])}`}>{alt}</div>}
         <div className="sn-derece">Sonuçlar</div>
+        {okul && <OkulAlt okul={okul} kucuk />}
       </>
     )
   } else if (e.tur === 'kisi' && e.sira === 1 && bekliyor) {
     govde = (
       <>
-        <div className="sn-ust">{ad}</div>
+        {grupla(ustYarisma)}
         <div className="sn-bekle">Ve birinci…</div>
       </>
     )
   } else if (e.tur === 'kisi') {
     govde = (
       <>
-        <div className="sn-ust">{ad}</div>
+        {grupla(ustYarisma)}
         <div className={`sn-madalya sn-d${e.sira}`}>{e.sira}</div>
         <div className="sn-derece">{DERECE[e.sira - 1]}</div>
-        <div className="sn-isim">{kisiAd(e.kisi)}</div>
-        <div className="sn-okul">{e.kisi?.okul ?? ''}</div>
+        <div className={`sn-isim ${boyutSinifi(e.kisi?.isim, [22, 36, 56])}`}>{kisiAd(e.kisi)}</div>
+        <div className={`sn-okul ${boyutSinifi(e.kisi?.okul, [40, 64, 100])}`}>{e.kisi?.okul ?? ''}</div>
       </>
     )
   } else if (e.tur === 'kursu') {
@@ -76,29 +130,38 @@ export default function SonucEkran({ durum, bekliyor = false, fareGizli = false,
       const k = e.kisiler?.[sira - 1]
       return (
         <div className={`sn-basamak sn-d${sira}`} style={{ animationDelay: `${gecikme}s` }}>
-          <div className="sn-ad">{kisiAd(k)}</div>
-          <div className="sn-ok">{k?.okul ?? ''}</div>
+          <div className={`sn-ad ${boyutSinifi(k?.isim, [16, 28, 44])}`}>{kisiAd(k)}</div>
+          <div className={`sn-ok ${boyutSinifi(k?.okul, [30, 50, 80])}`}>{k?.okul ?? ''}</div>
           <div className="sn-blok" style={{ height: `${boy}vh` }}>{sira}</div>
         </div>
       )
     }
     govde = (
       <>
-        <div className="sn-ust">{ad}</div>
-        <div className="sn-baslik">Tebrikler</div>
+        {grupla(ustYarisma)}
+        <div className="sn-tebrik sn-display">
+          <span className="sn-altin">Tebrikler</span>
+        </div>
         <div className="sn-kursu">
-          {sutun(2, 22, 0.3)}
-          {sutun(1, 32, 0.6)}
-          {sutun(3, 15, 0)}
+          {sutun(2, 14, 0.3)}
+          {sutun(1, 21, 0.6)}
+          {sutun(3, 9, 0)}
         </div>
       </>
     )
   } else {
+    // Bekleme ekranı, yukarıdan aşağıya: vurgulu başlık (üst bant), yarışma adı, alt satır, Hoş Geldiniz (ortada, iri ve kalın),
+    // Kur'an görseli, koordinatör okul. Hareket yalnızca "Hoş Geldiniz"de belirgindir. Kur'an görseli kırpılmaz, oynamaz,
+    // üstüne hiçbir şey binmez.
     govde = (
       <>
-        <div className="sn-ust">{kurum}</div>
-        <div className="sn-baslik">Genç Sada Yarışmaları</div>
-        <div className="sn-derece">Ödül Sıralaması</div>
+        {yarisma && <div className={`sn-yarisma ${yarismaSinifi}`}>{yarisma}</div>}
+        {alt && <div className={`sn-alt ${boyutSinifi(alt, [34, 56, 90])}`}>{alt}</div>}
+        <div className="sn-hos" key={hosTur}>
+          <span className="sn-altin sn-hos-altin">Hoş Geldiniz</span>
+        </div>
+        <img className="sn-kuran" src={kuranGorseli} alt="" />
+        {okul && <OkulAlt okul={okul} />}
       </>
     )
   }
@@ -106,7 +169,14 @@ export default function SonucEkran({ durum, bekliyor = false, fareGizli = false,
   return (
     <div className={`sn${fareGizli ? ' sn-gizli-fare' : ''}`}>
       <Konfeti aktif={konfeti} anahtar={durum?.surum} />
-      <div className="sn-icerik" key={`${durum?.surum}-${bekliyor ? 'b' : 'a'}`}>
+      <div className="sn-logo sn-logo-sol">
+        <img src={dogmLogo} alt="Din Öğretimi Genel Müdürlüğü" />
+      </div>
+      <div className="sn-logo sn-logo-sag">
+        <img src={gaziantepLogo} alt="Gaziantep Valiliği" />
+      </div>
+      <div className={`sn-icerik${bekleEkrani ? ' sn-bekle-duzen' : ''}`} key={`${durum?.surum}-${bekliyor ? 'b' : 'a'}`}>
+        {vurguluBant}
         {govde}
       </div>
       {children}

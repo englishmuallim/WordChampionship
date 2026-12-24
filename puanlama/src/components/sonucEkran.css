@@ -1,30 +1,102 @@
-/* Tören sahnesi: örnek dosyadaki görünüm ve animasyonlar. Yalnızca .sn-* sınıfları. */
+/* Tören sahnesi. Yalnızca .sn-* sınıfları. Boyutlar vw ve vh'nin küçüğüne göre ayarlanır (16:9 ve 4:3'te taşmaz);
+   uzun metinler .k1/.k2/.k3 sınıflarıyla (--f çarpanı) küçülür. */
 .sn { position: fixed; inset: 0; z-index: 50; overflow: hidden; color: #fff; text-align: center;
   font-family: "Segoe UI", system-ui, sans-serif;
   background: radial-gradient(ellipse at 50% 35%, #11705a 0%, #073b31 55%, #031b18 100%); }
 .sn.sn-gizli-fare { cursor: none; }
-.sn::before { content: ""; position: absolute; inset: 2.2vmin; border: 2px solid #d9b45b88; border-radius: 2vmin; }
+.sn::before { content: ""; position: absolute; inset: 2.2vmin; border: 2px solid #d9b45b88; border-radius: 2vmin; pointer-events: none; }
+.k0 { --f: 1; } .k1 { --f: .82; } .k2 { --f: .66; } .k3 { --f: .52; }
+
+/* Logolar: iki kart AYNI boyutta (genişlik ve yükseklik), kenarlardan eşit uzaklıkta; logo kartın içinde oranı bozulmadan
+   ortalanır. Açık renkli zemin, koyu arka planda logoların net görünmesi içindir. */
+.sn-logo { position: absolute; top: 3.6vh; z-index: 5; width: 15vh; height: 15vh; box-sizing: border-box; background: #fffdf6;
+  border-radius: 1.6vh; padding: 1vh; box-shadow: 0 0 3vh #0006; display: flex; align-items: center; justify-content: center; }
+.sn-logo-sol { left: 4.5vw; }
+.sn-logo-sag { right: 4.5vw; }
+.sn-logo img { display: block; max-width: 100%; max-height: 100%; width: auto; height: auto; object-fit: contain; }
+
 .sn-icerik { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center;
-  justify-content: center; padding: 4vh 4vw; gap: 3vh; }
-.sn-konfeti { position: absolute; inset: 0; pointer-events: none; }
-.sn-ust { font-size: 2.6vw; color: #f1d58e; letter-spacing: .08em; text-transform: uppercase; }
-.sn-baslik { font-size: 4.6vw; font-weight: 700; line-height: 1.25; max-width: 88vw; animation: sn-yuksel .9s both; }
-.sn-madalya { width: 19vh; height: 19vh; border-radius: 50%; display: flex; align-items: center; justify-content: center;
-  font-size: 10vh; font-weight: 800; color: #2a2105; background: var(--r); box-shadow: 0 0 7vh var(--r);
-  animation: sn-don 1s cubic-bezier(.2, 1.4, .4, 1) both; }
+  justify-content: center; padding: 20vh 5vw 4.5vh; gap: 2.2vh; }
+.sn-konfeti { position: absolute; inset: 0; pointer-events: none; z-index: 4; }
+
+/* Altın yazı: kayan ışıltı + hafif parlama */
+.sn-altin { display: inline-block; padding: 0 .12em; max-width: 90vw; overflow-wrap: anywhere; color: transparent; -webkit-background-clip: text; background-clip: text;
+  background-image: linear-gradient(100deg, #a8741a 0%, #f4c542 22%, #fff4b8 38%, #f4c542 54%, #a8741a 78%, #f4c542 100%);
+  background-repeat: repeat-x; background-size: 200% 100%;
+  filter: drop-shadow(0 0 1.1vh #f4c54288);
+  animation: sn-isilti 4.5s linear infinite, sn-parlama 3s ease-in-out infinite; }
+.sn-display { font-family: "Playfair Display", Georgia, serif; font-style: italic; font-weight: 900; line-height: 1.12; }
+
+.sn-ustkap { position: absolute; top: 2.6vh; left: 21vw; right: 21vw; display: flex; justify-content: center; z-index: 3; pointer-events: none; }
+.sn-vurgulu { animation: sn-belir .8s both; max-width: 100%; text-align: center; }
+.sn-grup { display: flex; flex-direction: column; align-items: center; gap: 1.3vh; max-width: 90vw; }
+.sn-grup .sn-vurgulu { padding-bottom: .2em; margin-bottom: -.2em; } /* ç gibi harflerin kuyruğu kesilmesin */
+.sn-vurgulu.sn-kisa-boy { font-size: calc(var(--f, 1) * min(4.8vw, 9vh)); }
+.sn-vurgulu.sn-bekle-boy { font-size: calc(var(--f, 1) * min(7.8vw, 13.5vh)); }
+.sn-vurgulu.sn-sakin { background-position: 38% 0; animation: sn-belir .8s both, sn-parlama 4s ease-in-out infinite; } /* ışıltı: yalnızca yumuşak parlama, kayma yok */
+.sn-yarisma { font-size: calc(var(--f, 1) * min(4.6vw, 8.4vh)); font-weight: 700; line-height: 1.22; max-width: 90vw;
+  overflow-wrap: anywhere; animation: sn-yuksel .9s .15s both; }
+.sn-yarisma.sn-buyuk { font-size: calc(var(--f, 1) * min(5.6vw, 10vh)); }
+.sn-alt { font-size: calc(var(--f, 1) * min(2.8vw, 5vh)); color: #f1d58e; letter-spacing: .06em; max-width: 88vw;
+  overflow-wrap: anywhere; animation: sn-yuksel .9s .3s both; }
+.sn-ust { font-size: max(1.45vw, calc(var(--f, 1) * min(2.1vw, 3.8vh))); color: #f1d58e; letter-spacing: .04em; text-transform: uppercase;
+  max-width: 88vw; line-height: 1.25; overflow-wrap: anywhere; }
+.sn-derece { font-size: min(3vw, 5.4vh); color: #f1d58e; animation: sn-yuksel .6s .2s both; }
+.sn-madalya { width: min(15vh, 12vw); height: min(15vh, 12vw); border-radius: 50%; display: flex; align-items: center;
+  justify-content: center; font-size: min(8vh, 6.4vw); font-weight: 800; color: #2a2105; background: var(--r);
+  box-shadow: 0 0 6vh var(--r); animation: sn-don 1s cubic-bezier(.2, 1.4, .4, 1) both; }
 .sn-d1 { --r: #f4c542; } .sn-d2 { --r: #cfd6dd; } .sn-d3 { --r: #d8925a; }
-.sn-derece { font-size: 3vw; color: #f1d58e; animation: sn-yuksel .6s .2s both; }
-.sn-isim { font-size: 7vw; font-weight: 800; line-height: 1.15; max-width: 90vw; overflow-wrap: break-word;
-  text-shadow: 0 .5vh 2vh #0008; animation: sn-buyu 1s .35s cubic-bezier(.2, 1.3, .4, 1) both; }
-.sn-okul { font-size: 2.6vw; color: #cfe9e0; animation: sn-yuksel .7s .9s both; }
-.sn-bekle { font-size: 9vh; font-weight: 800; animation: sn-nabiz 1s infinite; }
+.sn-isim { font-size: calc(var(--f, 1) * min(7vw, 13vh)); font-weight: 800; line-height: 1.12; max-width: 90vw;
+  overflow-wrap: anywhere; text-shadow: 0 .5vh 2vh #0008; animation: sn-buyu 1s .35s cubic-bezier(.2, 1.3, .4, 1) both; }
+.sn-okul { font-size: calc(var(--f, 1) * min(2.7vw, 4.8vh)); color: #cfe9e0; max-width: 88vw; overflow-wrap: anywhere;
+  animation: sn-yuksel .7s .9s both; }
+.sn-bekle { font-size: min(9vh, 7vw); font-weight: 800; animation: sn-nabiz 1s infinite; }
+
+.sn-tebrik { animation: sn-buyu 1s cubic-bezier(.2, 1.3, .4, 1) both; line-height: 1; }
+.sn-tebrik .sn-altin { font-size: min(10.5vw, 18vh); animation: sn-isilti 3.5s linear infinite, sn-parlama 2.4s ease-in-out infinite, sn-tebrik-nabiz 2.2s ease-in-out infinite; }
 .sn-kursu { display: flex; align-items: flex-end; justify-content: center; gap: 2vw; width: 100%; }
-.sn-basamak { width: 28vw; display: flex; flex-direction: column; align-items: center; gap: 1.5vh; animation: sn-yuksel .8s both; }
-.sn-basamak .sn-ad { font-size: 2.8vw; font-weight: 700; line-height: 1.2; overflow-wrap: anywhere; }
-.sn-basamak .sn-ok { font-size: 1.5vw; color: #cfe9e0; }
-.sn-blok { width: 100%; background: var(--r); color: #2a2105; font-size: 8vh; font-weight: 800;
+.sn-basamak { width: 28vw; display: flex; flex-direction: column; align-items: center; gap: 1vh; animation: sn-yuksel .8s both; }
+.sn-basamak .sn-ad { font-size: calc(var(--f, 1) * min(2.9vw, 5vh)); font-weight: 700; line-height: 1.18; overflow-wrap: anywhere; max-width: 100%; }
+.sn-basamak .sn-ok { font-size: calc(var(--f, 1) * min(1.7vw, 3vh)); color: #cfe9e0; overflow-wrap: anywhere; max-width: 100%; }
+.sn-blok { width: 100%; background: var(--r); color: #2a2105; font-size: min(7vh, 5.6vw); font-weight: 800;
   border-radius: 1.5vh 1.5vh 0 0; display: flex; align-items: center; justify-content: center; }
+
 @keyframes sn-yuksel { from { opacity: 0; transform: translateY(5vh); } }
 @keyframes sn-buyu { from { opacity: 0; transform: scale(.3); } }
 @keyframes sn-don { from { opacity: 0; transform: rotateY(540deg) scale(.2); } }
 @keyframes sn-nabiz { 50% { transform: scale(1.12); color: #f4c542; } }
+@keyframes sn-isilti { to { background-position: 200% 0; } }
+@keyframes sn-parlama { 50% { filter: drop-shadow(0 0 2.4vh #f4c542cc); } }
+@keyframes sn-tebrik-nabiz { 50% { transform: scale(1.05); } }
+
+/* ---- Koordinatör okul satırı ---- */
+.sn-okulalt { display: flex; align-items: center; justify-content: center; gap: 1.6vw; max-width: 90vw; animation: sn-belir .8s .4s both; }
+.sn-okul-logo { background: #fffdf6; border-radius: 1.4vh; padding: .6vh; box-shadow: 0 0 2.4vh #0006; flex: none;
+  display: flex; align-items: center; justify-content: center; }
+.sn-okul-logo img { display: block; height: 8vh; width: auto; max-width: 14vh; object-fit: contain; border-radius: .8vh; }
+.sn-okul-metin { text-align: left; min-width: 0; }
+.sn-okul-etiket { font-size: min(1.5vw, 2.6vh); color: #f1d58e; letter-spacing: .08em; text-transform: uppercase; }
+.sn-okul-ad { font-size: calc(var(--f, 1) * min(2.3vw, 4vh)); font-weight: 700; line-height: 1.2; overflow-wrap: anywhere; }
+.sn-okulalt-kucuk .sn-okul-logo img { height: 6vh; }
+.sn-okulalt-kucuk .sn-okul-ad { font-size: calc(var(--f, 1) * min(1.9vw, 3.2vh)); }
+.sn-okulalt-kucuk .sn-okul-etiket { font-size: min(1.2vw, 2.1vh); }
+
+/* ---- Bekleme ekranı düzeni (yukarıdan aşağıya; her şey tek ekrana sığar). Üst bant (vurgulu başlık) mutlak konumludur. ---- */
+.sn-bekle-duzen { padding: 20.5vh 5vw 4.2vh; gap: 1.2vh; justify-content: space-between; }
+.sn-bekle-duzen > * { flex: none; }
+.sn-bekle-duzen .sn-yarisma { font-size: calc(var(--f, 1) * min(3.4vw, 6vh)); animation: sn-belir .8s .1s both; }
+.sn-bekle-duzen .sn-alt { font-size: calc(var(--f, 1) * min(2.3vw, 4vh)); animation: sn-belir .8s .2s both; }
+.sn-kuran { height: 21vh; width: auto; max-width: 44vw; object-fit: contain; animation: sn-belir .8s .3s both; } /* kırpılmaz, oynamaz */
+.sn-bekle-duzen .sn-okulalt { margin-top: 0; }
+
+/* "Hoş Geldiniz": Great Vibes tek kalınlıktadır; ince bir yazı çizgisi (text-stroke) ile kalınlaştırılır, harf biçimi bozulmaz.
+   Soldan açılır, sonra yumuşakça süzülür ve ışıldar. Kuyruklar (ş, G, z) kesilmesin diye alta pay bırakılır. */
+.sn-hos { margin: .5vh 0 1.2vh; font-family: "Great Vibes", "Playfair Display", cursive; font-size: min(11vw, 18.5vh); line-height: 1;
+  align-self: center; max-width: 80vw; animation: sn-hos-gir 2s ease-out both, sn-hos-suzul 5s 2s ease-in-out infinite; }
+.sn-hos-altin { background-image: linear-gradient(100deg, #e9bd54 0%, #fff6cf 28%, #f7d977 50%, #fff6cf 72%, #e9bd54 100%);
+  -webkit-text-stroke: .032em #f2cc66; paint-order: stroke fill;
+  animation: sn-isilti 5s linear infinite, sn-parlama 3s ease-in-out infinite; padding: .12em .3em .3em; margin: -.12em -.3em -.3em; }
+
+@keyframes sn-belir { from { opacity: 0; } }
+@keyframes sn-hos-gir { from { clip-path: inset(-60% 100% -60% -20%); opacity: .2; } to { clip-path: inset(-60% -20% -60% -20%); opacity: 1; } }
+@keyframes sn-hos-suzul { 50% { transform: translateY(-.9vh); } }

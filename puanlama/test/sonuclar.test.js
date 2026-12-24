@@ -1,41 +1,40 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import {
-  ADIMLAR, SON_ADIM, YARISMALAR, adimEtiketi, anahtar, ayniDurumMu, bosDereceler, canliGecisMi, hedefAdim, listeAyristir,
-  sonrakiEtiketi, tusKomutu,
+  ADIMLAR, OKULLAR, SON_ADIM, VARSAYILAN_ALT_SATIR, VARSAYILAN_VURGULU, adimEtiketi, ayniDurumMu, bosDereceler, boyutSinifi,
+  HOS_TEKRAR_MS, canliGecisMi, hedefAdim, listeAyristir, okulBul, sonrakiEtiketi, tusKomutu,
 } from '../src/lib/sonuclar.js'
 
-test('3 yarışma, her biri 5 adım: başlık, 3., 2., 1., kürsü', () => {
-  assert.equal(YARISMALAR.length, 3)
-  assert.equal(ADIMLAR.length, 15)
-  assert.equal(SON_ADIM, 14)
-  assert.deepEqual(ADIMLAR.slice(0, 5).map((a) => (a.sira ? `${a.tur}${a.sira}` : a.tur)), ['baslik', 'kisi3', 'kisi2', 'kisi1', 'kursu'])
-  assert.equal(ADIMLAR[13].y, 2)
+test('tek yarışma, 5 adım: başlık, 3., 2., 1., kürsü (SQL ile aynı sıra)', () => {
+  assert.equal(ADIMLAR.length, 5)
+  assert.equal(SON_ADIM, 4)
+  assert.deepEqual(ADIMLAR.map((a) => (a.sira ? `${a.tur}${a.sira}` : a.tur)), ['baslik', 'kisi3', 'kisi2', 'kisi1', 'kursu'])
+  // SQL: adım 1 -> 3., 2 -> 2., 3 -> 1. (sira = 4 - adım)
+  for (const i of [1, 2, 3]) assert.equal(ADIMLAR[i].sira, 4 - i)
 })
 
-test('adım sırası SQL ile aynı: adım % 5 == 3 her zaman 1. aciklaniyor', () => {
-  ADIMLAR.forEach((a, i) => {
-    assert.equal(a.y, Math.floor(i / 5))
-    if (i % 5 === 3) assert.equal(a.sira, 1)
-    if (i % 5 === 1) assert.equal(a.sira, 3)
-    if (i % 5 === 2) assert.equal(a.sira, 2)
-  })
+test('varsayılan başlık metinleri', () => {
+  assert.equal(VARSAYILAN_VURGULU, 'Genç Sada')
+  assert.equal(VARSAYILAN_ALT_SATIR, 'Gaziantep İl Finali')
 })
 
 test('etiketler', () => {
   assert.equal(adimEtiketi(-1), 'Bekleme ekranı')
-  assert.equal(adimEtiketi(0), '1. yarışma – Başlık')
-  assert.equal(adimEtiketi(3), '1. yarışma – 1. açıklanıyor')
-  assert.equal(adimEtiketi(14), '3. yarışma – Kürsü (üçü birden)')
-  assert.equal(sonrakiEtiketi(14), 'son ekran')
-  assert.equal(sonrakiEtiketi(-1), '1. yarışma – Başlık')
+  assert.equal(adimEtiketi(0), 'Başlık')
+  assert.equal(adimEtiketi(1), '3. açıklanıyor')
+  assert.equal(adimEtiketi(3), '1. açıklanıyor')
+  assert.equal(adimEtiketi(4), 'Kürsü (üçü birden)')
+  assert.equal(sonrakiEtiketi(4), 'son ekran')
+  assert.equal(sonrakiEtiketi(-1), 'Başlık')
 })
 
-test('boş dereceler: yalnızca gösterilen yarışma için, boşluk boş sayılır', () => {
-  const k = { [anahtar(0, 1)]: { isim: 'A' }, [anahtar(0, 2)]: { isim: '  ' }, [anahtar(1, 3)]: { isim: 'B' } }
+test('boş dereceler: bekleme ekranında uyarı yok, boşluk boş sayılır', () => {
+  const k = { 1: { isim: 'A' }, 2: { isim: '  ' }, 3: { isim: '' } }
   assert.deepEqual(bosDereceler(k, 0), [2, 3])
-  assert.deepEqual(bosDereceler(k, 5), [1, 2])
+  assert.deepEqual(bosDereceler(k, 3), [2, 3])
   assert.deepEqual(bosDereceler(k, -1), [])
+  assert.deepEqual(bosDereceler({}, 1), [1, 2, 3])
 })
 
 test('klavye komutları ve hedef adım', () => {
@@ -45,10 +44,11 @@ test('klavye komutları ve hedef adım', () => {
   assert.equal(tusKomutu('B'), 'bekle')
   assert.equal(tusKomutu('x'), null)
   assert.equal(hedefAdim('ileri', -1), 0)
-  assert.equal(hedefAdim('ileri', 14), null)
+  assert.equal(hedefAdim('ileri', 3), 4)
+  assert.equal(hedefAdim('ileri', 4), null)
   assert.equal(hedefAdim('geri', 0), -1)
   assert.equal(hedefAdim('geri', -1), null)
-  assert.equal(hedefAdim('bekle', 7), -1)
+  assert.equal(hedefAdim('bekle', 2), -1)
   assert.equal(hedefAdim('bekle', -1), null)
 })
 
@@ -68,6 +68,18 @@ test('ayniDurumMu', () => {
   assert.equal(ayniDurumMu(null, undefined), true)
 })
 
+test('yazı boyutu sınıfı: uzunluğa göre kademeler, boş metin normal', () => {
+  assert.equal(boyutSinifi(''), 'k0')
+  assert.equal(boyutSinifi(null), 'k0')
+  assert.equal(boyutSinifi('a'.repeat(24)), 'k0')
+  assert.equal(boyutSinifi('a'.repeat(25)), 'k1')
+  assert.equal(boyutSinifi('a'.repeat(40)), 'k1')
+  assert.equal(boyutSinifi('a'.repeat(41)), 'k2')
+  assert.equal(boyutSinifi('a'.repeat(65)), 'k3')
+  assert.equal(boyutSinifi('  ' + 'a'.repeat(24) + '  '), 'k0') // kenar boşlukları sayılmaz
+  assert.equal(boyutSinifi('a'.repeat(17), [16, 28, 44]), 'k1')
+})
+
 test('katılımcı listesi ayrıştırma (uydurma adlarla)', () => {
   const h = listeAyristir('Test Bir - Okul A\n\nTest İki – Okul B - Şube\nTest Üç\tOkul C\nYalnız Ad')
   assert.equal(h.get('Test Bir'), 'Okul A')
@@ -75,4 +87,37 @@ test('katılımcı listesi ayrıştırma (uydurma adlarla)', () => {
   assert.equal(h.get('Test Üç'), 'Okul C')
   assert.equal(h.get('Yalnız Ad'), '')
   assert.equal(listeAyristir('').size, 0)
+})
+
+test('koordinatör okullar: 3 okul, id 1..3, yarışma adları ve logo dosyaları (büyük/küçük harfe kadar) var', () => {
+  assert.deepEqual(OKULLAR.map((o) => o.id), [1, 2, 3])
+  const dosyalar = readdirSync(new URL('../src/assets/', import.meta.url))
+  for (const o of OKULLAR) {
+    assert.ok(o.ad && o.yarisma, `okul ${o.id} adı ve yarışması dolu olmalı`)
+    assert.ok(dosyalar.includes(o.logo), `${o.logo} src/assets içinde birebir aynı adla bulunmalı`)
+  }
+  assert.ok(existsSync(new URL('../src/assets/Kuran.webp', import.meta.url)))
+  assert.equal(okulBul(2).ad, 'Boyacı Mahmut Ziylan İmam Hatip Ortaokulu')
+  assert.equal(okulBul('3').ad, 'Mahmudiye Anadolu İmam Hatip Lisesi')
+  assert.equal(okulBul(null), null)
+  assert.equal(okulBul(4), null)
+})
+
+test('okul logoları modülü her okulun dosyasını içe aktarır', () => {
+  const kod = readFileSync(new URL('../src/lib/okulLogolari.js', import.meta.url), 'utf8')
+  for (const o of OKULLAR) assert.ok(kod.includes(`../assets/${o.logo}`), `${o.logo} okulLogolari.js içinde yok`)
+})
+
+test('Hoş Geldiniz tekrar aralığı tek sabitte: yaklaşık 12 saniye', () => {
+  assert.equal(typeof HOS_TEKRAR_MS, 'number')
+  assert.ok(HOS_TEKRAR_MS >= 5000 && HOS_TEKRAR_MS <= 60000)
+  assert.equal(HOS_TEKRAR_MS, 12000)
+})
+
+test('sahnede kullanılan logo ve görsel dosyaları klasörde birebir aynı adla var (Valilik logosu .jpeg)', () => {
+  const dosyalar = readdirSync(new URL('../src/assets/', import.meta.url))
+  for (const d of ['DOGM_Logo.png', 'gaziantep_logo.jpeg', 'Kuran.webp']) assert.ok(dosyalar.includes(d), `${d} bulunamadı`)
+  const kod = readFileSync(new URL('../src/components/SonucEkran.jsx', import.meta.url), 'utf8')
+  assert.ok(kod.includes("../assets/gaziantep_logo.jpeg"))
+  assert.ok(!kod.includes("gaziantep_logo.png"))
 })

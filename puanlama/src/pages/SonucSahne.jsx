@@ -4,14 +4,14 @@ import { sahneDurum } from '../lib/sonucVeri'
 import { ayniDurumMu, canliGecisMi } from '../lib/sonuclar'
 import { davulCal, davulDurdur, sesAcikMi, sesiAc } from '../lib/sonucSes'
 
-const ANAHTAR = 'wcSahneSon' // son görülen ekran: yalnızca açıklanmış içerik tutulur
+const ANAHTAR = 'wcSahneSon2' // son görülen ekran: yalnızca açıklanmış içerik tutulur
 const ARALIK_MS = 1000
 const BEKLEME_MS = 2200 // "Ve birinci…" süresi (davulun uzunluğuyla aynı)
 
 function onbellekOku() {
   try {
     const d = JSON.parse(localStorage.getItem(ANAHTAR))
-    return d && typeof d.surum === 'number' && d.ekran ? d : null
+    return d && typeof d.surum === 'number' && d.ekran && 'vurgulu' in d ? d : null
   } catch {
     return null
   }
@@ -123,8 +123,8 @@ export default function SonucSahne() {
           type="button"
           onClick={sesVeTamEkran}
           style={{
-            position: 'absolute', left: '50%', bottom: '4vh', transform: 'translateX(-50%)', zIndex: 60,
-            padding: '1.4vh 2.4vw', fontSize: '2vw', fontWeight: 700, borderRadius: '1vw', cursor: 'pointer',
+            position: 'absolute', left: '3vw', bottom: '3.4vh', zIndex: 60,
+            padding: '1.1vh 1.6vw', fontSize: 'min(1.5vw, 2.6vh)', fontWeight: 700, borderRadius: '.8vw', cursor: 'pointer',
             background: '#f4c542', color: '#2a2105', border: 'none', opacity: 0.92,
           }}
         >
