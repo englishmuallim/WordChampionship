@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
-  ADIMLAR, DERECE, OKULLAR, VARSAYILAN_ALT_SATIR, VARSAYILAN_VURGULU, adimEtiketi, bosDereceler, hafizVarsayilan, hedefAdim,
+  ADIMLAR, DERECE, OKULLAR, VARSAYILAN_ALT_SATIR, VARSAYILAN_VURGULU, adimEtiketi, bosDereceler, hafizUygula, hafizVarsayilan, hedefAdim,
   komsuYarismaci, okulBul, okuyanIndeksi, sonrakiEtiketi, tusKomutu, unvanliAd, yarismaciListesiAyristir, yarismaciMetni,
 } from '../lib/sonuclar'
 import {
@@ -656,7 +656,7 @@ export default function SonucReji() {
           <div className="flex flex-wrap items-center gap-3">
             <div className="flex-1 min-w-[16rem] leading-relaxed">
               <div>
-                Sahnede: <b className="text-white">{okuyan && adim === -1 ? `Okuma ekranı – ${unvanliAd(okuyan.isim, hafiz)}` : adimEtiketi(adim)}</b>
+                Sahnede: <b className="text-white">{okuyan && adim === -1 ? `Okuma ekranı – ${hafizUygula(okuyan.isim, hafiz)}` : adimEtiketi(adim)}</b>
                 {bos.length > 0 && (
                   <span className="text-amber-300"> ⚠ Bu yarışmada boş derece: {bos.join(', ')}</span>
                 )}

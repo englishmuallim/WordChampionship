@@ -5,7 +5,7 @@ import {
   ADIMLAR, OKULLAR, SON_ADIM, VARSAYILAN_ALT_SATIR, VARSAYILAN_VURGULU, adimEtiketi, ayniDurumMu, bosDereceler, boyutSinifi,
   HOS_TEKRAR_MS, canliGecisMi, hedefAdim, listeAyristir, okulBul, sonrakiEtiketi, tusKomutu,
   hafizVarsayilan, komsuYarismaci, okuyanIndeksi, soyadiBuyut, unvanliAd, yarismaciListesiAyristir, yarismaciMetni, yarismaciSatiriAyristir,
-  yarismaciSirala, adParcala,
+  yarismaciSirala, adParcala, hafizUygula,
 } from '../src/lib/sonuclar.js'
 
 test('tek yarışma, 5 adım: başlık, 3., 2., 1., kürsü (SQL ile aynı sıra)', () => {
@@ -258,4 +258,44 @@ test('sahne: alt satır tek stilde, unvan her isim ekranında kullanılır', () 
   assert.ok(css.includes('--sn-alt-renk') && /\.sn-alt \{[^}]*font-weight: 800[^}]*var\(--sn-alt-renk\)[^}]*text-shadow/.test(css))
   const kod = readFileSync(new URL('../src/components/SonucEkran.jsx', import.meta.url), 'utf8')
   assert.equal((kod.match(/<AdMetni /g) ?? []).length, 3, 'okuma, 3./2./1. ve kürsü')
+})
+
+test('Hafız unvanını yalnızca kutu belirler: kapalıyken atılır, açıkken tek kez eklenir', () => {
+  // kapalı: kayıtlı ya da elle yazılmış "Hafız" sahneye gitmez
+  assert.equal(hafizUygula('Hafız Ali ÖRNEK', false), 'Ali ÖRNEK')
+  assert.equal(hafizUygula('hafiz Ali ÖRNEK', false), 'Ali ÖRNEK')
+  assert.equal(hafizUygula('HAFIZ Ali ÖRNEK', false), 'Ali ÖRNEK')
+  assert.equal(hafizUygula('Ali ÖRNEK', false), 'Ali ÖRNEK')
+  // açık: hepsinde görünür, iki kez eklenmez
+  assert.equal(hafizUygula('Ali ÖRNEK', true), 'Hafız Ali ÖRNEK')
+  assert.equal(hafizUygula('Hafız Ali ÖRNEK', true), 'Hafız Ali ÖRNEK')
+  assert.equal(hafizUygula('hafiz Ali ÖRNEK', true), 'Hafız Ali ÖRNEK')
+  // yalnız "Hafız" yazılıysa (soyadı gibi tek sözcük) ve boş ad bozulmaz
+  assert.equal(hafizUygula('Hafız', false), 'Hafız')
+  assert.equal(hafizUygula('', true), '')
+  assert.equal(hafizUygula(null, false), '')
+  // sahne tarafı kutusuz ad ayrıştırması: kutu kapalıyken sunucu unvanı attığı için unvan satırı çıkmaz
+  assert.equal(adParcala(hafizUygula('Hafız Ali ÖRNEK', false)).unvan, null)
+  assert.equal(adParcala(hafizUygula('Ali ÖRNEK', true)).unvan, 'Hafız')
+})
+
+test('Güzel Okuma yarışmasında (koordinatör okul 3) ve okulsuzken kutu varsayılan olarak işaretsiz gelir', () => {
+  assert.equal(hafizVarsayilan(3), false)
+  assert.equal(hafizVarsayilan(null), false)
+  assert.equal(hafizVarsayilan(1), true)
+  const reji = readFileSync(new URL('../src/pages/SonucReji.jsx', import.meta.url), 'utf8')
+  assert.match(reji, /useState\(false\)[^\n]*Hafız unvanı ekle/)
+})
+
+test('13_hafiz_unvani_kutuya_bagli.sql: sahneye giden tüm adlar kutuya göre düzenlenir, yardımcı kimseye açık değil', () => {
+  const sql = readFileSync(new URL('../sql/kurulum/13_hafiz_unvani_kutuya_bagli.sql', import.meta.url), 'utf8')
+  // okuma + 3./2./1. + kürsü: üç yerde kullanılır
+  assert.equal((sql.match(/public\.wc_ad_unvan\(\s*(v_a\.okuyan_isim|i\.isim)/g) || []).length, 3)
+  assert.match(sql, /create or replace function public\.wc_sahne_durum\(\)/)
+  assert.match(sql, /revoke execute on function public\.wc_ad_unvan\(text, boolean\) from public/)
+  assert.match(sql, /grant execute on function public\.wc_sahne_durum\(\) to anon, authenticated/)
+  assert.doesNotMatch(sql, /grant execute on function public\.wc_ad_unvan/)
+  assert.doesNotMatch(sql, /^\s*drop\s/im)
+  // kayıtlı isimler değiştirilmez
+  assert.doesNotMatch(sql, /update\s+public\.wc_sonuc_isimler/i)
 })

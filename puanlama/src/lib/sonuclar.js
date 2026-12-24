@@ -137,6 +137,15 @@ export function unvanliAd(isim, hafiz) {
   return kucuk.startsWith('hafız ') || kucuk.startsWith('hafiz ') ? ad : `Hafız ${ad}`
 }
 
+// Sahnede görünecek ad: kutu (hafiz) tek kaynaktır. Kapalıysa baştaki "Hafız" atılır, açıksa tek "Hafız" olur.
+// (wc_sahne_durum'daki wc_ad_unvan ile aynı kural: 13_hafiz_unvani_kutuya_bagli.sql.)
+export function hafizUygula(isim, hafiz) {
+  const ad = String(isim ?? '').trim()
+  if (!ad) return ad
+  const duz = ad.replace(/^h[aA]f[ıIiİ]z\s+(?=\S)/i, '')
+  return hafiz ? `Hafız ${duz}` : duz
+}
+
 // Tek satır -> { sira, isim, okul } ya da null (boş satır). Numara: "3 ", "3. ", "3) ", "3- ", "3: " ile başlayabilir.
 export function yarismaciSatiriAyristir(satir) {
   let s = String(satir ?? '').trim()

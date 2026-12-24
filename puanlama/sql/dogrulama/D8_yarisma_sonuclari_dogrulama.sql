@@ -1,8 +1,8 @@
 -- =====================================================================================
 -- YARISMA SONUCLARI (TOREN SAHNESI): DOGRULAMA RAPORU (kendini geri alir; kalici hicbir sey yazmaz)
 -- =====================================================================================
--- kurulum/10_yarisma_sonuclari.sql, kurulum/11_tek_yarisma.sql VE kurulum/12_yarismaci_listesi.sql calistirildiktan sonra tek seferde calistir.
--- (11 ya da 12'den once calistirilirsa eski/eksik fonksiyonlar yuzunden rapor KALDI verir; once 11 ve 12'yi calistir.)
+-- kurulum/10, 11, 12 VE 13_hafiz_unvani_kutuya_bagli.sql calistirildiktan sonra tek seferde calistir.
+-- (11, 12 ya da 13'ten once calistirilirsa eski/eksik fonksiyonlar yuzunden rapor KALDI verir; once 11, 12 ve 13'u calistir.)
 -- Gecici ZZ- test isimleri yazar, senaryolari dener, sonucu tablo olarak verir ve SONUNDA HER SEYI GERI ALIR
 -- (rollback): girilmis gercek isimler ve sahne durumu degismeden kalir. COMMIT YOK.
 -- SONDA HATA BEKLENIYOR: rapor editorde bir HATA MESAJI olarak gorunur ("BU BIR HATA DEGIL, RAPORDUR").
@@ -280,6 +280,25 @@ select public.wc_sonuc_hafiz_yaz(true);
 select public.wc_sonuc_yarismaci_getir((select id from public.wc_sonuc_yarismacilar limit 1));
 select public.wc_sonuc_yeni_yarisma();
 select pg_temp.kontrol(68, 'Yeni yarisma: liste bos, sahnedeki yarismaci yok, Hafiz unvani kapali, sahne = bekle', $q$(select count(*) = 0 from public.wc_sonuc_yarismacilar) and (public.wc_sonuc_oku() -> 'okuyan') = 'null'::jsonb and not (public.wc_sonuc_oku() ->> 'hafiz')::boolean and pg_temp.sahne_metni()::jsonb -> 'ekran' ->> 'tur' = 'bekle' and public.wc_sonuc_liste_oku() = '[]'::jsonb$q$);
+
+-- ---- F) Hafiz unvanini yalnizca kutu belirler (13) ----
+select public.wc_sonuc_hafiz_yaz(false);
+select public.wc_sonuc_isim_yaz(1, 'Hafız ZZ-H1', 'ZZ-Okul-H');
+select public.wc_sonuc_isim_yaz(2, 'ZZ-H2', 'ZZ-Okul-H');
+select public.wc_sonuc_isim_yaz(3, 'hafiz ZZ-H3', 'ZZ-Okul-H');
+select public.wc_sonuc_adim_git(3);
+select pg_temp.kontrol(69, 'Kutu kapali: 1. ekraninda kayitli "Hafız" gorunmez (ad = ZZ-H1)', $q$pg_temp.sahne_metni()::jsonb -> 'ekran' -> 'kisi' ->> 'isim' = 'ZZ-H1'$q$);
+select public.wc_sonuc_adim_git(4);
+select pg_temp.kontrol(70, 'Kutu kapali: kursuda hicbir isimde "Hafız" yok (ZZ-H1, ZZ-H2, ZZ-H3)', $q$(select array_agg(e ->> 'isim' order by o) = array['ZZ-H1', 'ZZ-H2', 'ZZ-H3'] from jsonb_array_elements(pg_temp.sahne_metni()::jsonb -> 'ekran' -> 'kisiler') with ordinality t(e, o))$q$);
+select public.wc_sonuc_hafiz_yaz(true);
+select pg_temp.kontrol(71, 'Kutu acik: kursuda hepsinde tek "Hafız" var; kutu sonradan degisince sahne hemen uyar', $q$(select array_agg(e ->> 'isim' order by o) = array['Hafız ZZ-H1', 'Hafız ZZ-H2', 'Hafız ZZ-H3'] from jsonb_array_elements(pg_temp.sahne_metni()::jsonb -> 'ekran' -> 'kisiler') with ordinality t(e, o))$q$);
+select public.wc_sonuc_adim_git(2);
+select pg_temp.kontrol(72, 'Kutu acik: 2. ekraninda ad = Hafız ZZ-H2', $q$pg_temp.sahne_metni()::jsonb -> 'ekran' -> 'kisi' ->> 'isim' = 'Hafız ZZ-H2'$q$);
+select public.wc_sonuc_hafiz_yaz(false);
+select public.wc_sonuc_liste_yaz('[{"sira": 1, "isim": "Hafız ZZ-L", "okul": "ZZ-Okul-L"}]'::jsonb);
+select public.wc_sonuc_yarismaci_getir((select id from public.wc_sonuc_yarismacilar limit 1));
+select pg_temp.kontrol(73, 'Kutu kapali: listede "Hafız ZZ-L" yazsa da okuma ekraninda ad = ZZ-L', $q$pg_temp.sahne_metni()::jsonb -> 'ekran' ->> 'ad' = 'ZZ-L'$q$);
+select pg_temp.kontrol(74, 'Kayitli isimler degismez (veritabaninda hala "Hafız ZZ-H1")', $q$(select isim = 'Hafız ZZ-H1' from public.wc_sonuc_isimler where yarisma = 1 and derece = 1)$q$);
 
 -- ---------------------------------------------------------------------------------------------
 -- Rapor: butun satirlar tek metne birlestirilir ve HATA MESAJI olarak verilir (islem boylece geri alinir).
