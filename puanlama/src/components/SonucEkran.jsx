@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import dogmLogo from '../assets/DOGM_Logo.png'
-import gaziantepLogo from '../assets/gaziantep_logo.jpeg'
+import gaziantepLogo from '../assets/gaziantep_logo.png'
 import kuranGorseli from '../assets/Kuran.webp'
 import { OKUL_LOGOLARI } from '../lib/okulLogolari'
 import '@fontsource/playfair-display/900-italic.css'
 import '@fontsource/great-vibes/400.css'
-import { DERECE, HOS_TEKRAR_MS, boyutSinifi, okulBul } from '../lib/sonuclar'
+import { DERECE_SAHNE, HOS_TEKRAR_MS, boyutSinifi, okulBul } from '../lib/sonuclar'
 import './sonucEkran.css'
 
 // Konfeti: aktif olunca 9 sn yağar, anahtar değişince yeniden başlar.
@@ -87,11 +87,14 @@ export default function SonucEkran({ durum, bekliyor = false, fareGizli = false,
   ) : null
   // Bekleme ekranında üst bantta (mutlak konum); sonuç ekranlarında yarışma adının hemen üstünde, onunla tek grup (akışta).
   const vurguluBant = bekleEkrani && vurguluYazi ? <div className="sn-ustkap">{vurguluYazi}</div> : null
+  // Sonuç ekranlarında alt satır da gruptadır: vurgulu başlık, yarışma adı, alt satır (alt satır boşsa görünmez).
+  const altOge = alt ? <div className={`sn-alt ${boyutSinifi(alt, [34, 56, 90])}`}>{alt}</div> : null
   const grupla = (yarismaOgesi) =>
-    vurguluYazi || yarismaOgesi ? (
+    vurguluYazi || yarismaOgesi || altOge ? (
       <div className="sn-grup">
         {vurguluYazi}
         {yarismaOgesi}
+        {altOge}
       </div>
     ) : null
   const kisiAd = (k) => (k?.isim ? k.isim : '—')
@@ -103,7 +106,6 @@ export default function SonucEkran({ durum, bekliyor = false, fareGizli = false,
     govde = (
       <>
         {grupla(yarisma ? <div className={`sn-yarisma sn-buyuk ${yarismaSinifi}`}>{yarisma}</div> : null)}
-        {alt && <div className={`sn-alt ${boyutSinifi(alt, [34, 56, 90])}`}>{alt}</div>}
         <div className="sn-derece">Sonuçlar</div>
         {okul && <OkulAlt okul={okul} kucuk />}
       </>
@@ -120,9 +122,9 @@ export default function SonucEkran({ durum, bekliyor = false, fareGizli = false,
       <>
         {grupla(ustYarisma)}
         <div className={`sn-madalya sn-d${e.sira}`}>{e.sira}</div>
-        <div className="sn-derece">{DERECE[e.sira - 1]}</div>
-        <div className={`sn-isim ${boyutSinifi(e.kisi?.isim, [22, 36, 56])}`}>{kisiAd(e.kisi)}</div>
-        <div className={`sn-okul ${boyutSinifi(e.kisi?.okul, [40, 64, 100])}`}>{e.kisi?.okul ?? ''}</div>
+        <div className="sn-derece">{DERECE_SAHNE[e.sira - 1]}</div>
+        <div className={`sn-isim ${boyutSinifi(e.kisi?.isim, [20, 30, 46])}`}>{kisiAd(e.kisi)}</div>
+        <div className={`sn-okul ${boyutSinifi(e.kisi?.okul, [36, 56, 84])}`}>{e.kisi?.okul ?? ''}</div>
       </>
     )
   } else if (e.tur === 'kursu') {
@@ -175,7 +177,7 @@ export default function SonucEkran({ durum, bekliyor = false, fareGizli = false,
       <div className="sn-logo sn-logo-sag">
         <img src={gaziantepLogo} alt="Gaziantep Valiliği" />
       </div>
-      <div className={`sn-icerik${bekleEkrani ? ' sn-bekle-duzen' : ''}`} key={`${durum?.surum}-${bekliyor ? 'b' : 'a'}`}>
+      <div className={`sn-icerik ${bekleEkrani ? 'sn-bekle-duzen' : 'sn-sonuc-duzen'}${e.tur === 'baslik' ? ' sn-baslik-duzen' : ''}`} key={`${durum?.surum}-${bekliyor ? 'b' : 'a'}`}>
         {vurguluBant}
         {govde}
       </div>

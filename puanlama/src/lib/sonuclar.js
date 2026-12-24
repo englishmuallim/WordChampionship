@@ -32,6 +32,8 @@ export const okulBul = (id) => OKULLAR.find((o) => o.id === Number(id)) ?? null
 export const HOS_TEKRAR_MS = 12000
 
 export const DERECE = ['Birinci', 'İkinci', 'Üçüncü']
+// Sahnede derece yazısı (Birincisi…): reji yer tutucularında DERECE kullanılır.
+export const DERECE_SAHNE = ['Birincisi', 'İkincisi', 'Üçüncüsü']
 
 // Adımlar: başlık, 3., 2., 1., kürsü. Sıra veritabanındaki wc_sonuc_adim_git ile aynıdır (-1 = bekleme).
 export const ADIMLAR = [

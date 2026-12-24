@@ -121,3 +121,25 @@ test('sahnede kullanılan logo ve görsel dosyaları klasörde birebir aynı adl
   assert.ok(kod.includes("../assets/gaziantep_logo.jpeg"))
   assert.ok(!kod.includes("gaziantep_logo.png"))
 })
+
+test('sahne derece yazıları: Birincisi, İkincisi, Üçüncüsü (1. sıradan başlar)', async () => {
+  const { DERECE_SAHNE } = await import('../src/lib/sonuclar.js')
+  assert.deepEqual(DERECE_SAHNE, ['Birincisi', 'İkincisi', 'Üçüncüsü'])
+})
+
+test('sahne renkleri CSS değişkenlerinde toplanır (sabit renk kodu yalnızca değişken tanımında)', () => {
+  const css = readFileSync(new URL('../src/components/sonucEkran.css', import.meta.url), 'utf8')
+  const govde = css.slice(css.indexOf('}', css.indexOf('--sn-hos-1')) )
+  assert.ok(css.includes('--sn-bg-merkez') && css.includes('--sn-altin'))
+  const sabit = govde.split('\n').filter((l) => /#[0-9a-fA-F]{6}/.test(l) && !/(#fffdf6|#0006|#0008)/.test(l))
+  assert.deepEqual(sabit, [])
+})
+
+test('arka plan deseni: SVG projede gömülü, CSS değişkenleriyle ayarlanır, animasyonsuz', () => {
+  const svg = readFileSync(new URL('../src/assets/desen-sekizgen.svg', import.meta.url), 'utf8')
+  assert.ok(svg.includes('<svg') && !/https?:\/\/(?!www\.w3\.org)/.test(svg), 'dış bağlantı olmamalı')
+  const css = readFileSync(new URL('../src/components/sonucEkran.css', import.meta.url), 'utf8')
+  for (const d of ['--sn-desen-gorunurluk', '--sn-desen-karo', '--sn-desen-orta', '--sn-desen-renk']) assert.ok(css.includes(d), d)
+  const blok = css.slice(css.indexOf('.sn::after'))
+  assert.ok(blok.includes('desen-sekizgen.svg') && !/animation/.test(blok))
+})
