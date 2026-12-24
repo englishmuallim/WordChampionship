@@ -205,3 +205,11 @@ export function komsuYarismaci(liste, okuyanIdx, seciliIdx, yon) {
   if (dayanak < 0) return null
   return dayanak > 0 ? dayanak - 1 : null
 }
+
+// Ad "Hafız" ile başlıyorsa unvanı ayırır: { unvan: 'Hafız', isim: 'Ali ÖRNEK' }. Başlamıyorsa (ya da yalnızca "Hafız" ise) unvan null, isim aynen kalır.
+export function adParcala(ad) {
+  const t = String(ad ?? '').trim()
+  const m = t.match(/^(haf[ıiIİ]z)\s+(\S.*)$/iu)
+  if (!m || !['hafız', 'hafiz'].includes(m[1].toLocaleLowerCase('tr-TR'))) return { unvan: null, isim: String(ad ?? '') }
+  return { unvan: 'Hafız', isim: m[2].trim() }
+}

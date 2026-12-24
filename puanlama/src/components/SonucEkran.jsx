@@ -5,7 +5,7 @@ import kuranGorseli from '../assets/Kuran.webp'
 import { OKUL_LOGOLARI } from '../lib/okulLogolari'
 import '@fontsource/playfair-display/900-italic.css'
 import '@fontsource/great-vibes/400.css'
-import { DERECE_SAHNE, HOS_TEKRAR_MS, boyutSinifi, okulBul } from '../lib/sonuclar'
+import { DERECE_SAHNE, HOS_TEKRAR_MS, adParcala, boyutSinifi, okulBul } from '../lib/sonuclar'
 import './sonucEkran.css'
 
 // Konfeti: aktif olunca 9 sn yağar, anahtar değişince yeniden başlar.
@@ -56,6 +56,18 @@ function OkulAlt({ okul, kucuk = false }) {
         <div className={`sn-okul-ad ${boyutSinifi(okul.ad, [34, 50, 80])}`}>{okul.ad}</div>
       </div>
     </div>
+  )
+}
+
+// Ad "Hafız" ile başlıyorsa unvan, ismin hemen üstünde süslü altın el yazısıyla ortalanır; başlamıyorsa düz metin (boşluk kalmaz).
+function AdMetni({ ad }) {
+  const p = adParcala(ad)
+  if (!p.unvan) return ad
+  return (
+    <>
+      <span className="sn-unvan"><span className="sn-unvan-yazi" data-yazi={p.unvan}>{p.unvan}</span></span>
+      <span className="sn-isim-yazi">{p.isim}</span>
+    </>
   )
 }
 
@@ -123,7 +135,7 @@ export default function SonucEkran({ durum, bekliyor = false, fareGizli = false,
         {grupla(ustYarisma)}
         <div className={`sn-madalya sn-d${e.sira}`}>{e.sira}</div>
         <div className="sn-derece">{DERECE_SAHNE[e.sira - 1]}</div>
-        <div className={`sn-isim ${boyutSinifi(e.kisi?.isim, [20, 30, 46])}`}>{kisiAd(e.kisi)}</div>
+        <div className={`sn-isim ${boyutSinifi(e.kisi?.isim, [20, 30, 46])}`}><AdMetni ad={kisiAd(e.kisi)} /></div>
         <div className={`sn-okul ${boyutSinifi(e.kisi?.okul, [36, 56, 84])}`}>{e.kisi?.okul ?? ''}</div>
       </>
     )
@@ -134,7 +146,7 @@ export default function SonucEkran({ durum, bekliyor = false, fareGizli = false,
         {grupla(yarisma ? <div className={`sn-yarisma ${yarismaSinifi}`}>{yarisma}</div> : null)}
         <div className="sn-okuyan">
           <div className="sn-okuyan-etiket">Okuyan</div>
-          <div className={`sn-okuyan-ad ${boyutSinifi(e.ad, [18, 28, 44])}`}>{e.ad ?? ''}</div>
+          <div className={`sn-okuyan-ad ${boyutSinifi(e.ad, [18, 28, 44])}`}><AdMetni ad={e.ad ?? ''} /></div>
         </div>
       </>
     )
@@ -143,7 +155,7 @@ export default function SonucEkran({ durum, bekliyor = false, fareGizli = false,
       const k = e.kisiler?.[sira - 1]
       return (
         <div className={`sn-basamak sn-d${sira}`} style={{ animationDelay: `${gecikme}s` }}>
-          <div className={`sn-ad ${boyutSinifi(k?.isim, [16, 28, 44])}`}>{kisiAd(k)}</div>
+          <div className={`sn-ad ${boyutSinifi(k?.isim, [16, 28, 44])}`}><AdMetni ad={kisiAd(k)} /></div>
           <div className={`sn-ok ${boyutSinifi(k?.okul, [30, 50, 80])}`}>{k?.okul ?? ''}</div>
           <div className="sn-blok" style={{ height: `${boy}vh` }}>{sira}</div>
         </div>

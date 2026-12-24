@@ -5,7 +5,7 @@ import {
   ADIMLAR, OKULLAR, SON_ADIM, VARSAYILAN_ALT_SATIR, VARSAYILAN_VURGULU, adimEtiketi, ayniDurumMu, bosDereceler, boyutSinifi,
   HOS_TEKRAR_MS, canliGecisMi, hedefAdim, listeAyristir, okulBul, sonrakiEtiketi, tusKomutu,
   hafizVarsayilan, komsuYarismaci, okuyanIndeksi, soyadiBuyut, unvanliAd, yarismaciListesiAyristir, yarismaciMetni, yarismaciSatiriAyristir,
-  yarismaciSirala,
+  yarismaciSirala, adParcala,
 } from '../src/lib/sonuclar.js'
 
 test('tek yarışma, 5 adım: başlık, 3., 2., 1., kürsü (SQL ile aynı sıra)', () => {
@@ -240,4 +240,22 @@ test('SonucEkran: okuma ekranı ve sonuç ekranları okul adı göstermez', () =
   const kod = readFileSync(new URL('../src/components/SonucEkran.jsx', import.meta.url), 'utf8')
   const okuma = kod.slice(kod.indexOf("e.tur === 'okuma'"), kod.indexOf("e.tur === 'kursu'"))
   assert.ok(okuma.includes('e.ad') && !okuma.includes('OkulAlt') && !okuma.includes('e.okul'))
+})
+
+test('Hafız unvanı ayrıştırma: yalnızca "Hafız " ile başlayan adlarda unvan ayrılır', () => {
+  assert.deepEqual(adParcala('Hafız Ali ÖRNEK'), { unvan: 'Hafız', isim: 'Ali ÖRNEK' })
+  assert.deepEqual(adParcala('HAFIZ Ali ÖRNEK'), { unvan: 'Hafız', isim: 'Ali ÖRNEK' })
+  assert.deepEqual(adParcala('hafiz Ali'), { unvan: 'Hafız', isim: 'Ali' })
+  assert.deepEqual(adParcala('Ali ÖRNEK'), { unvan: null, isim: 'Ali ÖRNEK' })
+  assert.deepEqual(adParcala('Hafızoğlu Ali'), { unvan: null, isim: 'Hafızoğlu Ali' })
+  assert.deepEqual(adParcala('Hafız'), { unvan: null, isim: 'Hafız' })
+  assert.deepEqual(adParcala('—'), { unvan: null, isim: '—' })
+  assert.deepEqual(adParcala(''), { unvan: null, isim: '' })
+})
+
+test('sahne: alt satır tek stilde, unvan her isim ekranında kullanılır', () => {
+  const css = readFileSync(new URL('../src/components/sonucEkran.css', import.meta.url), 'utf8')
+  assert.ok(css.includes('--sn-alt-renk') && /\.sn-alt \{[^}]*font-weight: 800[^}]*var\(--sn-alt-renk\)[^}]*text-shadow/.test(css))
+  const kod = readFileSync(new URL('../src/components/SonucEkran.jsx', import.meta.url), 'utf8')
+  assert.equal((kod.match(/<AdMetni /g) ?? []).length, 3, 'okuma, 3./2./1. ve kürsü')
 })

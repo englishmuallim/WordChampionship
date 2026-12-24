@@ -6,6 +6,11 @@
   --sn-cerceve: #ffd46c99;                                                  /* ince çerçeve çizgisi */
   --sn-altin-koyu: #b27a14; --sn-altin: #ffc933; --sn-altin-acik: #fff4b8;  /* altın tonları (süslü yazılar) */
   --sn-altin-parlama: #ffc933;                                              /* altın yazı ışıması */
+  --sn-unvan-1: #f3dfa6; --sn-unvan-2: #fff8e0; --sn-unvan-3: #fff0c4;   /* Hafız unvanı: sıcak krem degrade */
+  --sn-unvan-cizgi: #fff0c4; --sn-unvan-cizgi-kalinlik: .04em; --sn-unvan-parlama: #ffe9a8;  /* kontur: yazıyla aynı krem */
+  --sn-unvan-kalinlastir: .02em;                                            /* krem dolguyu kalınlaştırma */
+  --sn-unvan-kaydir: -.18em;                                                /* unvanı sola kaydırma (H kuyruğu için; em, unvan yazı boyuna göre) */
+  --sn-alt-renk: #ffd54a;                                                   /* alt satır: parlak altın */
   --sn-vurgu: #ffe29a;                                                      /* ikincil altın yazı (alt satır, etiketler) */
   --sn-ikincil: #dbe7ff;                                                    /* açık mavi-beyaz ikincil yazı (okul adları) */
   --sn-madalya-yazi: #2a2105; --sn-gumus: #d8dfe8; --sn-bronz: #e09a5e;
@@ -50,7 +55,8 @@
 .sn-yarisma { font-size: calc(var(--f, 1) * min(4.6vw, 8.4vh)); font-weight: 700; line-height: 1.22; max-width: 90vw;
   overflow-wrap: anywhere; animation: sn-yuksel .9s .15s both; }
 .sn-yarisma.sn-buyuk { font-size: calc(var(--f, 1) * min(5.6vw, 10vh)); }
-.sn-alt { font-size: calc(var(--f, 1) * min(2.8vw, 5vh)); color: var(--sn-vurgu); letter-spacing: .06em; max-width: 88vw;
+.sn-alt { font-size: calc(var(--f, 1) * min(3.4vw, 6.2vh)); font-weight: 800; color: var(--sn-alt-renk); letter-spacing: .05em; max-width: 88vw;
+  text-shadow: 0 .35vh 1.4vh #0009;
   overflow-wrap: anywhere; animation: sn-yuksel .9s .3s both; }
 .sn-ust { font-size: max(1.45vw, calc(var(--f, 1) * min(2.1vw, 3.8vh))); color: var(--sn-vurgu); letter-spacing: .04em; text-transform: uppercase;
   max-width: 88vw; line-height: 1.25; overflow-wrap: anywhere; }
@@ -98,7 +104,7 @@
 .sn-bekle-duzen { padding: 20.5vh 5vw 4.2vh; gap: 1.2vh; justify-content: space-between; }
 .sn-bekle-duzen > * { flex: none; }
 .sn-bekle-duzen .sn-yarisma { font-size: calc(var(--f, 1) * min(3.4vw, 6vh)); animation: sn-belir .8s .1s both; }
-.sn-bekle-duzen .sn-alt { font-size: calc(var(--f, 1) * min(2.3vw, 4vh)); animation: sn-belir .8s .2s both; }
+.sn-bekle-duzen .sn-alt { font-size: calc(var(--f, 1) * min(2.9vw, 5vh)); animation: sn-belir .8s .2s both; }
 .sn-kuran { height: 21vh; width: auto; max-width: 44vw; object-fit: contain; animation: sn-belir .8s .3s both; } /* kırpılmaz, oynamaz */
 .sn-bekle-duzen .sn-okulalt { margin-top: 0; }
 
@@ -116,7 +122,7 @@
 
 /* ---- Sonuç ekranları: içerik yukarı alınır ve ekranı doldurur (bekleme ekranına dokunmaz) ---- */
 .sn-sonuc-duzen { padding: 4vh 5vw 3.6vh; gap: 2.4vh; }
-.sn-sonuc-duzen .sn-grup .sn-alt { font-size: calc(var(--f, 1) * min(2.5vw, 4.6vh)); animation: sn-belir .8s .3s both; }
+.sn-sonuc-duzen .sn-grup .sn-alt { font-size: calc(var(--f, 1) * min(3vw, 5.4vh)); animation: sn-belir .8s .3s both; }
 .sn-sonuc-duzen .sn-ust { font-size: calc(var(--f, 1) * min(2.7vw, 4.9vh)); max-width: 100%; }
 .sn-sonuc-duzen .sn-yarisma.sn-buyuk { font-size: calc(var(--f, 1) * min(5.2vw, 9vh)); max-width: 100%; }
 .sn-sonuc-duzen .sn-vurgulu.sn-kisa-boy { font-size: calc(var(--f, 1) * min(5.6vw, 10vh)); }
@@ -134,7 +140,7 @@
 .sn-baslik-duzen { gap: 3.6vh; }
 .sn-baslik-duzen .sn-grup .sn-vurgulu.sn-kisa-boy { font-size: calc(var(--f, 1) * min(8.4vw, 15vh)); }
 .sn-baslik-duzen .sn-yarisma.sn-buyuk { font-size: calc(var(--f, 1) * min(6.4vw, 11.4vh)); }
-.sn-baslik-duzen .sn-grup .sn-alt { font-size: calc(var(--f, 1) * min(3.3vw, 6vh)); }
+.sn-baslik-duzen .sn-grup .sn-alt { font-size: calc(var(--f, 1) * min(3.9vw, 7vh)); }
 .sn-baslik-duzen .sn-derece { font-size: min(7.4vw, 13vh); font-weight: 800; }
 
 /* ---- Arka plan deseni: sabit, animasyonsuz; yazıların, logoların ve düğmenin arkasında. Kenarlarda belirgin, ortada silik. ---- */
@@ -154,6 +160,30 @@
 .sn-okuma-duzen .sn-grup .sn-alt { animation: sn-belir 1s both; }
 .sn-okuma-duzen .sn-vurgulu, .sn-okuma-duzen .sn-vurgulu.sn-sakin { animation: sn-belir 1s both; }   /* parlama animasyonu yok */
 .sn-okuyan { display: flex; flex-direction: column; align-items: center; gap: 1.2vh; max-width: 92vw; animation: sn-belir 1.2s .2s both; }
-.sn-okuyan-etiket { font-size: min(2vw, 3.6vh); color: var(--sn-vurgu); letter-spacing: .3em; text-transform: uppercase; }
+.sn-okuyan-etiket { font-size: min(3vw, 5.4vh); font-weight: 800; color: var(--sn-alt-renk); letter-spacing: .24em; padding-left: .24em; text-transform: uppercase; text-shadow: 0 .35vh 1.4vh #0009; }
 .sn-okuyan-ad { font-size: calc(var(--f, 1) * min(8.6vw, 16vh)); font-weight: 800; line-height: 1.12; overflow-wrap: anywhere;
   text-shadow: 0 .5vh 2vh #0008; }
+
+/* ---- "Hafız" unvanı: ismin hemen üstünde, ortalı, krem süslü el yazısı (Great Vibes, ince çizgiyle kalınlaştırılmış). İsim beyaz ve kalın kalır. ---- */
+.sn-unvan { display: block; text-align: center; font-family: "Great Vibes", "Playfair Display", cursive; font-weight: 400; font-style: normal;
+  font-size: .85em; line-height: 1; text-shadow: none; letter-spacing: 0; text-transform: none; }
+.sn-unvan-yazi { position: relative; display: inline-block; color: var(--sn-unvan-3);
+  -webkit-text-stroke: var(--sn-unvan-cizgi-kalinlik) var(--sn-unvan-cizgi); paint-order: stroke fill; transform: translateX(var(--sn-unvan-kaydir));
+  filter: drop-shadow(0 .45vh .5vh #000a) drop-shadow(0 0 .5vh color-mix(in srgb, var(--sn-unvan-parlama) 35%, transparent));
+  padding: .12em .3em .32em; margin: -.12em -.3em -.22em; }   /* z gibi harflerin kuyruğu kesilmesin */
+/* Degrade: aynı yazı üstüne kontursuz, degradeli krem dolgu olarak biner (kontur yazıyı inceltmez). */
+.sn-unvan-yazi::after { content: attr(data-yazi); position: absolute; left: .3em; top: .12em; color: transparent; -webkit-text-stroke: var(--sn-unvan-kalinlastir) transparent;
+  -webkit-background-clip: text; background-clip: text;
+  background-image: linear-gradient(100deg, var(--sn-unvan-1) 0%, var(--sn-unvan-2) 30%, var(--sn-unvan-3) 55%, var(--sn-unvan-2) 78%, var(--sn-unvan-1) 100%); }
+.sn-isim-yazi { display: inline; }
+/* Unvan satırı ekrana sığsın: kişi ekranında ve kürsüde isme göre daha küçük tutulur. */
+.sn-isim .sn-unvan { font-size: .6em; }
+.sn-basamak .sn-ad .sn-unvan { font-size: .78em; }
+/* Uzun alt satır iki satıra düşünce dikey sığma payı için sonuç ekranlarında biraz sıkı satır aralığı. */
+.sn-sonuc-duzen .sn-grup .sn-alt { line-height: 1.1; font-size: calc(var(--f, 1) * min(2.8vw, 5vh)); }
+/* Çok geniş ve alçak pencereler (2:1 gibi): kişi ekranında isim alt kenara dayanmasın diye dikey ölçüler küçülür. */
+@media (min-aspect-ratio: 19/10) {
+  .sn-sonuc-duzen { gap: 1.8vh; padding-bottom: 4.4vh; }
+  .sn-sonuc-duzen .sn-isim { font-size: calc(var(--f, 1) * min(8.6vw, 13.5vh)); }
+  .sn-sonuc-duzen .sn-madalya { width: min(14vh, 14vw); height: min(14vh, 14vw); font-size: min(8vh, 7.6vw); }
+}
