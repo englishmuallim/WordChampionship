@@ -127,6 +127,17 @@ export default function SonucEkran({ durum, bekliyor = false, fareGizli = false,
         <div className={`sn-okul ${boyutSinifi(e.kisi?.okul, [36, 56, 84])}`}>{e.kisi?.okul ?? ''}</div>
       </>
     )
+  } else if (e.tur === 'okuma') {
+    // Okuyan yarışmacı: yalnızca ad (sunucu okul adını göndermez). Ses, konfeti ve hareket yok; yalnızca yumuşak belirme.
+    govde = (
+      <>
+        {grupla(yarisma ? <div className={`sn-yarisma ${yarismaSinifi}`}>{yarisma}</div> : null)}
+        <div className="sn-okuyan">
+          <div className="sn-okuyan-etiket">Okuyan</div>
+          <div className={`sn-okuyan-ad ${boyutSinifi(e.ad, [18, 28, 44])}`}>{e.ad ?? ''}</div>
+        </div>
+      </>
+    )
   } else if (e.tur === 'kursu') {
     const sutun = (sira, boy, gecikme) => {
       const k = e.kisiler?.[sira - 1]
@@ -177,7 +188,7 @@ export default function SonucEkran({ durum, bekliyor = false, fareGizli = false,
       <div className="sn-logo sn-logo-sag">
         <img src={gaziantepLogo} alt="Gaziantep Valiliği" />
       </div>
-      <div className={`sn-icerik ${bekleEkrani ? 'sn-bekle-duzen' : 'sn-sonuc-duzen'}${e.tur === 'baslik' ? ' sn-baslik-duzen' : ''}`} key={`${durum?.surum}-${bekliyor ? 'b' : 'a'}`}>
+      <div className={`sn-icerik ${bekleEkrani ? 'sn-bekle-duzen' : 'sn-sonuc-duzen'}${e.tur === 'baslik' ? ' sn-baslik-duzen' : ''}${e.tur === 'okuma' ? ' sn-okuma-duzen' : ''}`} key={`${durum?.surum}-${bekliyor ? 'b' : 'a'}`}>
         {vurguluBant}
         {govde}
       </div>

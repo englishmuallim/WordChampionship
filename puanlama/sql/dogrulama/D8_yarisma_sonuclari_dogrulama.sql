@@ -1,8 +1,8 @@
 -- =====================================================================================
 -- YARISMA SONUCLARI (TOREN SAHNESI): DOGRULAMA RAPORU (kendini geri alir; kalici hicbir sey yazmaz)
 -- =====================================================================================
--- kurulum/10_yarisma_sonuclari.sql VE kurulum/11_tek_yarisma.sql calistirildiktan sonra tek seferde calistir.
--- (11'den once calistirilirsa eski fonksiyonlar bulunur ve rapor KALDI verir; once 11'i calistir.)
+-- kurulum/10_yarisma_sonuclari.sql, kurulum/11_tek_yarisma.sql VE kurulum/12_yarismaci_listesi.sql calistirildiktan sonra tek seferde calistir.
+-- (11 ya da 12'den once calistirilirsa eski/eksik fonksiyonlar yuzunden rapor KALDI verir; once 11 ve 12'yi calistir.)
 -- Gecici ZZ- test isimleri yazar, senaryolari dener, sonucu tablo olarak verir ve SONUNDA HER SEYI GERI ALIR
 -- (rollback): girilmis gercek isimler ve sahne durumu degismeden kalir. COMMIT YOK.
 -- SONDA HATA BEKLENIYOR: rapor editorde bir HATA MESAJI olarak gorunur ("BU BIR HATA DEGIL, RAPORDUR").
@@ -120,11 +120,11 @@ select public.wc_sonuc_isim_yaz(3, 'ZZ-Ucuncu-A', 'ZZ-Okul-C');
 -- A) Nesneler ve yetkiler
 -- ---------------------------------------------------------------------------------------------
 select pg_temp.kontrol(1, 'Tablolar var: 9 isim satiri ve 1 ayar satiri', $q$(select count(*) = 9 from public.wc_sonuc_isimler) and (select count(*) = 1 from public.wc_sonuc_ayar)$q$);
-select pg_temp.kontrol(2, 'Iki tabloda satir guvenligi (RLS) acik', $q$(select bool_and(relrowsecurity) from pg_class where oid in ('public.wc_sonuc_isimler'::regclass, 'public.wc_sonuc_ayar'::regclass))$q$);
-select pg_temp.kontrol(3, 'anon ve authenticated tablolara hicbir yetkiye sahip degil', $q$not exists (select 1 from information_schema.role_table_grants where table_schema = 'public' and table_name in ('wc_sonuc_isimler', 'wc_sonuc_ayar') and grantee in ('anon', 'authenticated', 'PUBLIC'))$q$);
-select pg_temp.kontrol(4, 'Tablolarda hic politika yok', $q$not exists (select 1 from pg_policies where schemaname = 'public' and tablename in ('wc_sonuc_isimler', 'wc_sonuc_ayar'))$q$);
+select pg_temp.kontrol(2, 'Uc tabloda satir guvenligi (RLS) acik', $q$(select count(*) = 3 and bool_and(relrowsecurity) from pg_class where oid in ('public.wc_sonuc_isimler'::regclass, 'public.wc_sonuc_ayar'::regclass, 'public.wc_sonuc_yarismacilar'::regclass))$q$);
+select pg_temp.kontrol(3, 'anon ve authenticated tablolara hicbir yetkiye sahip degil', $q$not exists (select 1 from information_schema.role_table_grants where table_schema = 'public' and table_name in ('wc_sonuc_isimler', 'wc_sonuc_ayar', 'wc_sonuc_yarismacilar') and grantee in ('anon', 'authenticated', 'PUBLIC'))$q$);
+select pg_temp.kontrol(4, 'Tablolarda hic politika yok', $q$not exists (select 1 from pg_policies where schemaname = 'public' and tablename in ('wc_sonuc_isimler', 'wc_sonuc_ayar', 'wc_sonuc_yarismacilar'))$q$);
 select pg_temp.kontrol(5, 'Ayar tablosunda vurgulu_baslik, yarisma_adi, alt_satir, koordinator_okul sutunlari var', $q$(select count(*) = 4 from information_schema.columns where table_schema = 'public' and table_name = 'wc_sonuc_ayar' and column_name in ('vurgulu_baslik', 'yarisma_adi', 'alt_satir', 'koordinator_okul'))$q$);
-select pg_temp.kontrol(6, 'Tam 7 fonksiyon var (eski 4 parametreli isim_yaz kalmamis), hepsi security definer ve search_path sabit', $q$(select count(*) = 7 and bool_and(p.prosecdef and coalesce(p.proconfig::text, '') like '%search_path%') from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname in ('wc_sonuc_yonetici', 'wc_sonuc_oku', 'wc_sonuc_isim_yaz', 'wc_sonuc_basliklar_yaz', 'wc_sonuc_adim_git', 'wc_sonuc_yeni_yarisma', 'wc_sahne_durum'))$q$);
+select pg_temp.kontrol(6, 'Tam 11 fonksiyon var (eski 4 parametreli isim_yaz kalmamis), hepsi security definer ve search_path sabit', $q$(select count(*) = 11 and bool_and(p.prosecdef and coalesce(p.proconfig::text, '') like '%search_path%') from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname in ('wc_sonuc_yonetici', 'wc_sonuc_oku', 'wc_sonuc_isim_yaz', 'wc_sonuc_basliklar_yaz', 'wc_sonuc_adim_git', 'wc_sonuc_yeni_yarisma', 'wc_sahne_durum', 'wc_sonuc_liste_oku', 'wc_sonuc_liste_yaz', 'wc_sonuc_yarismaci_getir', 'wc_sonuc_hafiz_yaz'))$q$);
 select pg_temp.kontrol(7, 'Eski wc_sonuc_kurum_yaz ve wc_sonuc_temizle kaldirilmis', $q$not exists (select 1 from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname in ('wc_sonuc_kurum_yaz', 'wc_sonuc_temizle'))$q$);
 select pg_temp.kontrol(8, 'anon YALNIZCA wc_sahne_durum fonksiyonunu calistirabilir', $q$(select array_agg(p.proname::text order by p.proname::text) = array['wc_sahne_durum']::text[] from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname like any (array['wc_sonuc%', 'wc_sahne%']) and has_function_privilege('anon', p.oid, 'execute'))$q$);
 select pg_temp.kontrol(9, 'authenticated tum fonksiyonlari calistirabilir; wc_sonuc_yonetici (ic yardimci) calistiramaz', $q$(select bool_and(has_function_privilege('authenticated', p.oid, 'execute') = (p.proname <> 'wc_sonuc_yonetici')) from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname like any (array['wc_sonuc%', 'wc_sahne%']))$q$);
@@ -206,6 +206,80 @@ select pg_temp.kontrol(46, 'Yeni yarisma: tum isimler bos (eski 2. ve 3. yarisma
 select pg_temp.kontrol(47, 'Yeni yarisma: vurgulu baslik ve alt satir kalir; koordinator okul secimi temizlenir (bos)', $q$(select vurgulu_baslik = 'ZZ-Vurgulu' and alt_satir = 'ZZ-Alt-Satir' and koordinator_okul is null from public.wc_sonuc_ayar where id = 1)$q$);
 select pg_temp.kontrol(48, 'Yeni yarisma: adim = -1, sahne = bekle, canli = false', $q$(public.wc_sonuc_oku() ->> 'adim')::int = -1 and pg_temp.sahne_metni()::jsonb -> 'ekran' ->> 'tur' = 'bekle' and not (pg_temp.sahne_metni()::jsonb ->> 'canli')::boolean$q$);
 select pg_temp.kontrol(49, 'Yeni yarisma sonrasi 9 isim satiri hala var (satirlar silinmez)', $q$(select count(*) = 9 from public.wc_sonuc_isimler)$q$);
+
+-- ---------------------------------------------------------------------------------------------
+-- E) Yarismaci listesi ve "okuyan yarismaci" ekrani (12_yarismaci_listesi.sql)
+-- ---------------------------------------------------------------------------------------------
+select pg_temp.kimlik(current_setting('zz.yonetici'));
+select pg_temp.kontrol(50, 'Ayar tablosunda hafiz_unvani, okuyan_isim, okuyan_okul sutunlari var', $q$(select count(*) = 3 from information_schema.columns where table_schema = 'public' and table_name = 'wc_sonuc_ayar' and column_name in ('hafiz_unvani', 'okuyan_isim', 'okuyan_okul'))$q$);
+select pg_temp.dene(51, 'anon yarismaci tablosunu okuyamaz: HATA', $q$select * from public.wc_sonuc_yarismacilar$q$, 'HATA', 'permission denied', 'anon');
+select pg_temp.dene(52, 'anon listeyi okuyamaz: HATA', $q$select public.wc_sonuc_liste_oku()$q$, 'HATA', 'permission denied', 'anon');
+select pg_temp.dene(52.1, 'anon liste yazamaz: HATA', $q$select public.wc_sonuc_liste_yaz('[]'::jsonb)$q$, 'HATA', 'permission denied', 'anon');
+select pg_temp.dene(52.2, 'anon yarismaci getiremez: HATA', $q$select public.wc_sonuc_yarismaci_getir(1)$q$, 'HATA', 'permission denied', 'anon');
+select pg_temp.dene(52.3, 'anon hafiz unvanini degistiremez: HATA', $q$select public.wc_sonuc_hafiz_yaz(true)$q$, 'HATA', 'permission denied', 'anon');
+select pg_temp.dene(53, 'Ogretmen listeyi okuyamaz: HATA', $q$select public.wc_sonuc_liste_oku()$q$, 'HATA', 'yonetici yetkisi', 'authenticated', current_setting('zz.o1'));
+select pg_temp.dene(53.1, 'Ogretmen liste yazamaz: HATA', $q$select public.wc_sonuc_liste_yaz('[]'::jsonb)$q$, 'HATA', 'yonetici yetkisi', 'authenticated', current_setting('zz.o1'));
+select pg_temp.dene(53.2, 'Ogretmen yarismaci getiremez: HATA', $q$select public.wc_sonuc_yarismaci_getir(1)$q$, 'HATA', 'yonetici yetkisi', 'authenticated', current_setting('zz.o1'));
+select pg_temp.dene(53.3, 'Ogretmen hafiz unvanini degistiremez: HATA', $q$select public.wc_sonuc_hafiz_yaz(true)$q$, 'HATA', 'yonetici yetkisi', 'authenticated', current_setting('zz.o1'));
+select pg_temp.kimlik(current_setting('zz.yonetici'));
+
+-- Liste yazma ve siralama: numaraliar numaraya gore, numarasizlar altta yazilis sirasiyla
+select public.wc_sonuc_liste_yaz('[
+  {"sira": 3,    "isim": "ZZ-Ahmet",   "okul": "ZZ-Okul-Ahmet"},
+  {"sira": null, "isim": "  ZZ-Veli  ", "okul": " "},
+  {"sira": 1,    "isim": "ZZ-Ayse",     "okul": "ZZ-Okul-Ayse"},
+  {                "isim": "ZZ-Can",      "okul": "ZZ-Okul-Can"},
+  {"sira": 3,    "isim": "ZZ-Ahmet-2",  "okul": ""},
+  {"sira": null, "isim": "Hafız ZZ-Ek", "okul": "ZZ-Okul-Ek"}
+]'::jsonb);
+select pg_temp.kontrol(54, 'Liste sirasi: numaralilar numaraya gore (esitlikte yazilis sirasi), numarasizlar altta yazilis sirasiyla', $q$(select array(select e ->> 'isim' from jsonb_array_elements(public.wc_sonuc_liste_oku()) e)) = array['ZZ-Ayse', 'ZZ-Ahmet', 'ZZ-Ahmet-2', 'ZZ-Veli', 'ZZ-Can', 'Hafız ZZ-Ek']$q$);
+select pg_temp.kontrol(54.1, 'Liste: isim ve okul kirpilir; liste_oku id verir', $q$(select (e ->> 'okul') = '' and (e ->> 'id') is not null from jsonb_array_elements(public.wc_sonuc_liste_oku()) e where e ->> 'isim' = 'ZZ-Veli')$q$);
+select pg_temp.dene(55, 'Liste dizi degil: HATA', $q$select public.wc_sonuc_liste_yaz('{"a":1}'::jsonb)$q$, 'HATA', 'dizi', 'authenticated', null);
+select pg_temp.dene(55.1, 'Satirda isim yok: HATA', $q$select public.wc_sonuc_liste_yaz('[{"okul":"x"}]'::jsonb)$q$, 'HATA', 'isim', 'authenticated', null);
+select pg_temp.dene(55.2, 'Bos isim: HATA', $q$select public.wc_sonuc_liste_yaz('[{"isim":"   "}]'::jsonb)$q$, 'HATA', 'Isim', 'authenticated', null);
+select pg_temp.dene(55.3, 'Sira 0: HATA', $q$select public.wc_sonuc_liste_yaz('[{"sira":0,"isim":"a"}]'::jsonb)$q$, 'HATA', 'Sira', 'authenticated', null);
+select pg_temp.dene(55.4, 'Sira 10000: HATA', $q$select public.wc_sonuc_liste_yaz('[{"sira":10000,"isim":"a"}]'::jsonb)$q$, 'HATA', 'Sira', 'authenticated', null);
+select pg_temp.dene(55.5, 'Sira 1.5: HATA', $q$select public.wc_sonuc_liste_yaz('[{"sira":1.5,"isim":"a"}]'::jsonb)$q$, 'HATA', 'Sira', 'authenticated', null);
+select pg_temp.dene(55.6, 'Sira metin: HATA', $q$select public.wc_sonuc_liste_yaz('[{"sira":"3","isim":"a"}]'::jsonb)$q$, 'HATA', 'Sira', 'authenticated', null);
+select pg_temp.dene(55.7, '201 karakterlik isim: HATA', $q$select public.wc_sonuc_liste_yaz(jsonb_build_array(jsonb_build_object('isim', repeat('a', 201))))$q$, 'HATA', '200', 'authenticated', null);
+select pg_temp.dene(55.8, '1001 satir: HATA', $q$select public.wc_sonuc_liste_yaz((select jsonb_agg(jsonb_build_object('isim', 'x')) from generate_series(1, 1001)))$q$, 'HATA', '1000', 'authenticated', null);
+select pg_temp.dene(55.9, 'Liste null: HATA', $q$select public.wc_sonuc_liste_yaz(null)$q$, 'HATA', 'dizi', 'authenticated', null);
+select pg_temp.kontrol(56, 'Hatali yazma denemeleri listeyi bozmaz (hala 6 satir)', $q$(select count(*) = 6 from public.wc_sonuc_yarismacilar)$q$);
+
+-- Okuma ekrani: sahneye yalniz ad gider
+select public.wc_sonuc_basliklar_yaz('ZZ-Vurgulu', 'ZZ-Yarisma-Adi', 'ZZ-Alt-Satir', 2);
+select public.wc_sonuc_hafiz_yaz(false);
+select public.wc_sonuc_yarismaci_getir((select id from public.wc_sonuc_yarismacilar where isim = 'ZZ-Ahmet'));
+select pg_temp.kontrol(57, 'Okuma ekrani: tur = okuma, ad = ZZ-Ahmet (unvan kapali), adim -1, canli = false', $q$pg_temp.sahne_metni()::jsonb -> 'ekran' ->> 'tur' = 'okuma' and pg_temp.sahne_metni()::jsonb -> 'ekran' ->> 'ad' = 'ZZ-Ahmet' and (public.wc_sonuc_oku() ->> 'adim')::int = -1 and not (pg_temp.sahne_metni()::jsonb ->> 'canli')::boolean$q$);
+select pg_temp.kontrol(58, 'Okuma ekraninda okul adi, liste ve diger isimler HIC gonderilmez; koordinator okul da gitmez', $q$pg_temp.sahne_metni() !~ 'ZZ-(Okul|Ayse|Veli|Can|Ek|Ahmet-2)' and pg_temp.sahne_metni() !~ '"sira"' and (pg_temp.sahne_metni()::jsonb -> 'okul') = 'null'::jsonb and (select array_agg(k order by k) from jsonb_object_keys(pg_temp.sahne_metni()::jsonb -> 'ekran') k) = array['ad', 'tur']$q$);
+create temp table onceki_surum2 as select (public.wc_sonuc_oku() ->> 'surum')::bigint as s;
+select public.wc_sonuc_hafiz_yaz(true);
+select pg_temp.kontrol(59, 'Hafiz unvani acik: ad = "Hafız ZZ-Ahmet"; okuyan varken surum artar', $q$pg_temp.sahne_metni()::jsonb -> 'ekran' ->> 'ad' = 'Hafız ZZ-Ahmet' and (public.wc_sonuc_oku() ->> 'surum')::bigint = (select s from onceki_surum2) + 1 and (public.wc_sonuc_oku() ->> 'hafiz')::boolean$q$);
+select public.wc_sonuc_yarismaci_getir((select id from public.wc_sonuc_yarismacilar where isim = 'Hafız ZZ-Ek'));
+select pg_temp.kontrol(60, 'Adda zaten "Hafız" varsa unvan iki kez eklenmez', $q$pg_temp.sahne_metni()::jsonb -> 'ekran' ->> 'ad' = 'Hafız ZZ-Ek'$q$);
+select pg_temp.kontrol(61, 'wc_sonuc_oku: okuyan (isim, okul) ve hafiz alani rejeye gelir', $q$(public.wc_sonuc_oku() -> 'okuyan' ->> 'isim') = 'Hafız ZZ-Ek' and (public.wc_sonuc_oku() -> 'okuyan' ->> 'okul') = 'ZZ-Okul-Ek'$q$);
+select public.wc_sonuc_liste_yaz('[{"isim": "ZZ-Yeni-Tek"}]'::jsonb);
+select pg_temp.kontrol(62, 'Liste degisince sahnedeki yarismaci degismez (liste bagimsiz)', $q$pg_temp.sahne_metni()::jsonb -> 'ekran' ->> 'ad' = 'Hafız ZZ-Ek' and (select count(*) = 1 from public.wc_sonuc_yarismacilar)$q$);
+select pg_temp.dene(63, 'Listede olmayan yarismaci getirilemez: HATA', $q$select public.wc_sonuc_yarismaci_getir(-5)$q$, 'HATA', 'bulunamadi', 'authenticated', null);
+select pg_temp.dene(63.1, 'Hafiz unvani bos (null): HATA', $q$select public.wc_sonuc_hafiz_yaz(null)$q$, 'HATA', 'bos', 'authenticated', null);
+select public.wc_sonuc_adim_git(0);
+select pg_temp.kontrol(64, 'Sonuc adimina gecince okuyan temizlenir ve sahne baslik ekranina doner', $q$pg_temp.sahne_metni()::jsonb -> 'ekran' ->> 'tur' = 'baslik' and (public.wc_sonuc_oku() -> 'okuyan') = 'null'::jsonb$q$);
+select public.wc_sonuc_yarismaci_getir((select id from public.wc_sonuc_yarismacilar limit 1));
+select public.wc_sonuc_adim_git(-1);
+select pg_temp.kontrol(65, 'Bekleme ekranina donunce okuma kapanir: tur = bekle, okuyan yok', $q$pg_temp.sahne_metni()::jsonb -> 'ekran' ->> 'tur' = 'bekle' and (public.wc_sonuc_oku() -> 'okuyan') = 'null'::jsonb$q$);
+select public.wc_sonuc_adim_git(2);
+select public.wc_sonuc_adim_git(3);
+select public.wc_sonuc_yarismaci_getir((select id from public.wc_sonuc_yarismacilar limit 1));
+select pg_temp.kontrol(66, 'Sonuc adimindayken yarismaci getirilirse sahne bekleme adimina gecer, okuma ekrani, canli = false', $q$(public.wc_sonuc_oku() ->> 'adim')::int = -1 and pg_temp.sahne_metni()::jsonb -> 'ekran' ->> 'tur' = 'okuma' and not (pg_temp.sahne_metni()::jsonb ->> 'canli')::boolean$q$);
+select public.wc_sonuc_adim_git(2);
+select public.wc_sonuc_adim_git(3);
+create temp table onceki_surum3 as select (public.wc_sonuc_oku() ->> 'surum')::bigint as s;
+select public.wc_sonuc_hafiz_yaz(false);
+select pg_temp.kontrol(67, 'Sonuc adimindayken Hafiz secimi degisince surum ve canli degismez (davul tekrar calmaz)', $q$(public.wc_sonuc_oku() ->> 'surum')::bigint = (select s from onceki_surum3) and (public.wc_sonuc_oku() ->> 'canli')::boolean and not (public.wc_sonuc_oku() ->> 'hafiz')::boolean$q$);
+select public.wc_sonuc_hafiz_yaz(true);
+select public.wc_sonuc_yarismaci_getir((select id from public.wc_sonuc_yarismacilar limit 1));
+select public.wc_sonuc_yeni_yarisma();
+select pg_temp.kontrol(68, 'Yeni yarisma: liste bos, sahnedeki yarismaci yok, Hafiz unvani kapali, sahne = bekle', $q$(select count(*) = 0 from public.wc_sonuc_yarismacilar) and (public.wc_sonuc_oku() -> 'okuyan') = 'null'::jsonb and not (public.wc_sonuc_oku() ->> 'hafiz')::boolean and pg_temp.sahne_metni()::jsonb -> 'ekran' ->> 'tur' = 'bekle' and public.wc_sonuc_liste_oku() = '[]'::jsonb$q$);
 
 -- ---------------------------------------------------------------------------------------------
 -- Rapor: butun satirlar tek metne birlestirilir ve HATA MESAJI olarak verilir (islem boylece geri alinir).

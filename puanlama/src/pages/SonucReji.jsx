@@ -1,13 +1,15 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
-  ADIMLAR, DERECE, OKULLAR, VARSAYILAN_ALT_SATIR, VARSAYILAN_VURGULU, adimEtiketi, bosDereceler, hedefAdim, listeAyristir,
-  okulBul, sonrakiEtiketi, tusKomutu,
+  ADIMLAR, DERECE, OKULLAR, VARSAYILAN_ALT_SATIR, VARSAYILAN_VURGULU, adimEtiketi, bosDereceler, hafizVarsayilan, hedefAdim,
+  komsuYarismaci, okulBul, okuyanIndeksi, sonrakiEtiketi, tusKomutu, unvanliAd, yarismaciListesiAyristir, yarismaciMetni,
 } from '../lib/sonuclar'
-import { sonucAdimGit, sonucBasliklarYaz, sonucIsimYaz, sonucOku, sonucYeniYarisma } from '../lib/sonucVeri'
+import {
+  sonucAdimGit, sonucBasliklarYaz, sonucHafizYaz, sonucIsimYaz, sonucListeOku, sonucListeYaz, sonucOku, sonucYarismaciGetir,
+  sonucYeniYarisma,
+} from '../lib/sonucVeri'
 import { anaDugme, girdiSinifi, ikincilDugme, kart, tehlikeDugme } from '../lib/stil'
 
-const LISTE_ANAHTARI = 'wcSonucListe' // yalnızca bu tarayıcıda tutulur; veritabanına yazılmaz
 const KAYIT_GECIKME_MS = 600
 const YOKLAMA_MS = 3000
 const saat = (d) => d.toLocaleTimeString('tr-TR')
@@ -27,18 +29,25 @@ export default function SonucReji() {
   const [hata, setHata] = useState('')
   const [baglanti, setBaglanti] = useState({ ok: true, son: null })
   const [kayit, setKayit] = useState({ durum: 'tamam', mesaj: '' })
-  const [liste, setListe] = useState(() => {
-    try {
-      return localStorage.getItem(LISTE_ANAHTARI) ?? ''
-    } catch {
-      return ''
-    }
-  })
+  // Yarışmacı listesi (okuma ekranı): listeMetni düzenlenen metin, listeTemel son kaydedilen/yüklenen metin, kayitliListe sunucudaki sıralı liste.
+  const [listeMetni, setListeMetni] = useState('')
+  const [listeTemel, setListeTemel] = useState('')
+  const [kayitliListe, setKayitliListe] = useState([])
+  const [listeHata, setListeHata] = useState('')
+  const [listeIslem, setListeIslem] = useState(false)
+  const [secili, setSecili] = useState(-1)
+  const [okuyan, setOkuyan] = useState(null) // sahnedeki yarışmacı { isim, okul } ya da null
+  const [hafiz, setHafiz] = useState(false) // "Hafız unvanı ekle"
+  const [hafizBekle, setHafizBekle] = useState(false)
   const [temizOnay, setTemizOnay] = useState(false)
 
   const kilit = useRef(false) // İleri/Geri/Temizle isteği sürerken true (çift tıklamayı ve kısayolu engeller)
   const adimRef = useRef(-1)
   adimRef.current = adim
+  const okuyanRef = useRef(null)
+  okuyanRef.current = okuyan
+  const hafizIstek = useRef(false)
+  const listeKirliRef = useRef(false)
   const kirli = useRef(new Map()) // kaydedilmemiş isim alanları (derece -> değerler)
   const basliklar = useRef({ vurgulu: VARSAYILAN_VURGULU, yarisma: '', alt: VARSAYILAN_ALT_SATIR, okul: null }) // en son yazılanlar
   const basliklarKirli = useRef(false) // kaydedilmemiş başlık metni var mı
@@ -56,6 +65,8 @@ export default function SonucReji() {
     setAltSatir(basliklar.current.alt)
     setOkul(basliklar.current.okul ?? '')
     setAdim(d.adim)
+    setOkuyan(d.okuyan ?? null)
+    setHafiz(Boolean(d.hafiz))
   }, [])
 
   const yukle = useCallback(async () => {
@@ -74,6 +85,26 @@ export default function SonucReji() {
     yukle()
   }, [yukle])
 
+  const listeYukle = useCallback(async () => {
+    const r = await sonucListeOku()
+    if (!r.ok) {
+      setListeHata(r.mesaj)
+      return false
+    }
+    setListeHata('')
+    const l = r.data ?? []
+    const m = yarismaciMetni(l)
+    setKayitliListe(l)
+    setListeMetni(m)
+    setListeTemel(m)
+    setSecili(-1)
+    return true
+  }, [])
+
+  useEffect(() => {
+    if (yuklendi) listeYukle()
+  }, [yuklendi, listeYukle])
+
   // Sunucudaki adımı düzenli sorar: hem bağlantı durumunu gösterir hem başka sekmede yapılan değişikliği yakalar.
   useEffect(() => {
     if (!yuklendi) return undefined
@@ -84,7 +115,11 @@ export default function SonucReji() {
       if (bitti) return
       if (r.ok) {
         setBaglanti({ ok: true, son: new Date() })
-        if (!kilit.current) setAdim(r.data.adim)
+        if (!kilit.current) {
+          setAdim(r.data.adim)
+          setOkuyan(r.data.okuyan ?? null)
+          if (!hafizIstek.current) setHafiz(Boolean(r.data.hafiz))
+        }
       } else {
         setBaglanti((b) => ({ ...b, ok: false }))
       }
@@ -146,7 +181,7 @@ export default function SonucReji() {
   // Kaydedilmemiş yazı varken sayfa kapatılırsa uyar.
   useEffect(() => {
     const uyar = (e) => {
-      if (kirli.current.size || basliklarKirli.current) {
+      if (kirli.current.size || basliklarKirli.current || listeKirliRef.current) {
         e.preventDefault()
         e.returnValue = ''
       }
@@ -155,12 +190,14 @@ export default function SonucReji() {
     return () => window.removeEventListener('beforeunload', uyar)
   }, [])
 
-  const listeHaritasi = listeAyristir(liste)
+  const ayrisan = useMemo(() => yarismaciListesiAyristir(listeMetni), [listeMetni])
+  const listeKirli = listeMetni !== listeTemel
+  listeKirliRef.current = listeKirli
+  const okuyanIdx = okuyanIndeksi(kayitliListe, okuyan)
 
   function alanDegisti(sira, alan, deger) {
     setKisiler((onceki) => {
       const yeni = { ...onceki[sira], [alan]: deger }
-      if (alan === 'isim' && listeHaritasi.has(deger.trim())) yeni.okul = listeHaritasi.get(deger.trim())
       kirli.current.set(sira, { sira, isim: yeni.isim, okul: yeni.okul })
       return { ...onceki, [sira]: yeni }
     })
@@ -175,6 +212,25 @@ export default function SonucReji() {
     if (o) setYarismaAdi(o.yarisma)
     basliklarKirli.current = true
     kaydetPlanla()
+    const h = hafizVarsayilan(o ? o.id : null)
+    if (h !== hafiz) hafizDegisti(h)
+  }
+
+  async function hafizDegisti(v) {
+    setHafiz(v)
+    setHafizBekle(true)
+    hafizIstek.current = true
+    try {
+      const r = await sonucHafizYaz(v)
+      if (!r.ok) {
+        setHata(`Hafız unvanı kaydedilemedi: ${r.mesaj}`)
+        const o = await sonucOku()
+        if (o.ok) setHafiz(Boolean(o.data.hafiz))
+      }
+    } finally {
+      hafizIstek.current = false
+      setHafizBekle(false)
+    }
   }
 
   function baslikDegisti(alan, deger) {
@@ -203,6 +259,7 @@ export default function SonucReji() {
         const r = await sonucAdimGit(hedef)
         if (r.ok) {
           setAdim(r.data.adim)
+          setOkuyan(null) // adım değişince sahnedeki yarışmacı sunucuda da temizlenir
           setBaglanti({ ok: true, son: new Date() })
         } else {
           setHata(
@@ -211,7 +268,10 @@ export default function SonucReji() {
           )
           setBaglanti((b) => ({ ...b, ok: !r.ag }))
           const o = await sonucOku() // gerçek durumu yeniden öğren
-          if (o.ok) setAdim(o.data.adim)
+          if (o.ok) {
+            setAdim(o.data.adim)
+            setOkuyan(o.data.okuyan ?? null)
+          }
         }
       } finally {
         kilit.current = false
@@ -221,7 +281,11 @@ export default function SonucReji() {
     [kaydet]
   )
 
-  const komut = useCallback((k) => git(hedefAdim(k, adimRef.current)), [git])
+  // Okuma ekranındayken "bekle" komutu adım -1'de de çalışır (okuma ekranını kapatır).
+  const komut = useCallback(
+    (k) => (k === 'bekle' && okuyanRef.current ? git(-1) : git(hedefAdim(k, adimRef.current))),
+    [git]
+  )
 
   useEffect(() => {
     const tus = (e) => {
@@ -231,11 +295,72 @@ export default function SonucReji() {
       if (!k) return
       e.preventDefault()
       if (e.repeat || kilit.current || !yuklendi) return
+      if (okuyanRef.current && k !== 'bekle') return // okuma ekranındayken ok tuşları ekranı/yarışmacıyı yanlışlıkla değiştirmesin
       komut(k)
     }
     window.addEventListener('keydown', tus)
     return () => window.removeEventListener('keydown', tus)
   }, [komut, yuklendi])
+
+  async function listeKaydet() {
+    if (listeIslem || ayrisan.hatalar.length || !listeKirli) return
+    setListeIslem(true)
+    setListeHata('')
+    try {
+      const r = await sonucListeYaz(ayrisan.satirlar)
+      if (!r.ok) {
+        setListeHata(`Liste kaydedilemedi: ${r.mesaj}${r.ag ? ' (İstek sunucuya ulaşmış olabilir; "Listeyi yeniden yükle" ile sunucudaki hâli gör.)' : ''}`)
+        return
+      }
+      await listeYukle() // sunucudaki sıralı hâli getirir; metin kutusu da buna göre düzenlenir
+    } finally {
+      setListeIslem(false)
+    }
+  }
+
+  // Seçili yarışmacıyı sahneye getirir (okuma ekranı). Önce bekleyen başlık/derece kayıtları gönderilir.
+  async function sahneyeGetir(idx) {
+    const y = kayitliListe[idx]
+    if (!y || kilit.current || listeKirli) return
+    kilit.current = true
+    setMesgul(true)
+    setHata('')
+    try {
+      clearTimeout(kayitZamani.current)
+      if (!(await kaydet())) {
+        setHata('Değişiklikler kaydedilemedi, bu yüzden sahne DEĞİŞTİRİLMEDİ. Bağlantıyı kontrol edip tekrar dene.')
+        return
+      }
+      const r = await sonucYarismaciGetir(y.id)
+      if (r.ok) {
+        setAdim(r.data.adim)
+        setOkuyan({ isim: y.isim, okul: y.okul })
+        setSecili(idx)
+        setBaglanti({ ok: true, son: new Date() })
+      } else {
+        setHata(`Sahne değişmedi: ${r.mesaj}` + (r.ag ? ' İstek sunucuya ulaşmış olabilir; aşağıdaki "Sahnede" satırını kontrol et.' : ''))
+        setBaglanti((b) => ({ ...b, ok: !r.ag }))
+        const o = await sonucOku()
+        if (o.ok) {
+          setAdim(o.data.adim)
+          setOkuyan(o.data.okuyan ?? null)
+        }
+      }
+    } finally {
+      kilit.current = false
+      setMesgul(false)
+    }
+  }
+
+  // 1., 2., 3. için listeden seçim: ad ve okul dolar; Hafız işaretliyse ada unvan eklenir (iki kez eklenmez).
+  function secimUygula(derece, y) {
+    setKisiler((onceki) => {
+      const yeni = { isim: unvanliAd(y.isim, hafiz), okul: y.okul }
+      kirli.current.set(derece, { sira: derece, isim: yeni.isim, okul: yeni.okul })
+      return { ...onceki, [derece]: yeni }
+    })
+    kaydetPlanla()
+  }
 
   async function yeniYarisma() {
     if (kilit.current) return
@@ -267,6 +392,13 @@ export default function SonucReji() {
         basliklar.current = { ...basliklar.current, yarisma: '', okul: null }
         setYarismaAdi('')
         setOkul('')
+        setKayitliListe([])
+        setListeMetni('')
+        setListeTemel('')
+        setListeHata('')
+        setSecili(-1)
+        setOkuyan(null)
+        setHafiz(false)
         setAdim(r.data.adim)
         setKayit({ durum: 'tamam', mesaj: '' })
       } else {
@@ -346,42 +478,126 @@ export default function SonucReji() {
           </label>
         </div>
 
-        <details className={`${kart} mb-4`}>
-          <summary className="cursor-pointer font-bold text-gray-200">Katılımcı listesi (isteğe bağlı, hızlı yazmak için)</summary>
-          <p className="text-gray-400 text-sm my-2">
-            Her satıra bir öğrenci: <b>Ad Soyad - Okul</b>. İsim kutusuna birkaç harf yazınca listeden seçebilirsin. Bu liste yalnızca bu
-            tarayıcıda kalır, veritabanına yazılmaz.
+        <div className={`${kart} mb-4`}>
+          <h2 className="text-lg font-bold text-emerald-300 mb-1">Yarışmacı listesi ve okuma ekranı</h2>
+          <p className="text-gray-400 text-sm mb-2">
+            Her satıra bir yarışmacı: <b>3 Ali Örnek, Okul Adı</b>. Baştaki numara ve virgülden sonraki okul isteğe bağlıdır. Soyadı (son kelime)
+            otomatik büyük harfe çevrilir. Sahneye <b>yalnızca okuyanın adı</b> gider; okul adı ve liste sahneye gönderilmez.
           </p>
           <textarea
             className={girdiSinifi}
-            rows={6}
-            value={liste}
-            onChange={(e) => {
-              setListe(e.target.value)
-              try {
-                localStorage.setItem(LISTE_ANAHTARI, e.target.value)
-              } catch {
-                /* yoksay */
-              }
-            }}
+            rows={7}
+            spellCheck={false}
+            placeholder={'1 Ali Örnek, Örnek Okulu\n2 Ayşe Deneme, Deneme Okulu\nVeli Test'}
+            value={listeMetni}
+            onChange={(e) => setListeMetni(e.target.value)}
           />
-          <datalist id="sonuc-adlar">
-            {[...listeHaritasi.keys()].map((a) => (
-              <option key={a} value={a} />
-            ))}
-          </datalist>
-        </details>
+          <div className="flex flex-wrap items-center gap-3 mt-2">
+            <button className={listeKirli ? anaDugme : ikincilDugme} disabled={listeIslem || !listeKirli || ayrisan.hatalar.length > 0} onClick={listeKaydet}>
+              {listeIslem ? 'Kaydediliyor…' : listeKirli ? 'Listeyi kaydet *' : 'Listeyi kaydet'}
+            </button>
+            <button className={ikincilDugme} disabled={listeIslem} onClick={() => { if (!listeKirli || window.confirm('Kaydedilmemiş değişiklikler silinecek. Sunucudaki liste yüklensin mi?')) listeYukle() }}>
+              Listeyi yeniden yükle
+            </button>
+            <span className={`text-sm ${listeKirli ? 'text-amber-300 font-bold' : 'text-emerald-400'}`}>
+              {listeKirli ? 'Kaydedilmemiş değişiklik var (sahneye getirmek için önce kaydet)' : `Kaydedildi (${kayitliListe.length} yarışmacı)`}
+            </span>
+          </div>
+          {ayrisan.hatalar.length > 0 && (
+            <div role="alert" className="mt-2 text-sm text-red-300">
+              Kaydedilemez: {ayrisan.hatalar.map((h) => (h.satir ? `satır ${h.satir}: ${h.mesaj}` : h.mesaj)).join(' · ')}
+            </div>
+          )}
+          {ayrisan.tekrarlar.length > 0 && (
+            <div className="mt-2 text-sm text-amber-300">
+              ⚠ Aynı numara birden fazla yazılmış: {ayrisan.tekrarlar.join(', ')}. Yine de kaydedebilirsin; aynı numaralılar yazılış sırasına göre dizilir.
+            </div>
+          )}
+          {listeHata && (
+            <div role="alert" className="mt-2 text-sm text-red-300 font-bold">⚠ {listeHata}</div>
+          )}
+
+          <label className="flex items-start gap-2 mt-4 text-gray-200">
+            <input
+              type="checkbox"
+              className="mt-1.5"
+              checked={hafiz}
+              disabled={hafizBekle}
+              onChange={(e) => hafizDegisti(e.target.checked)}
+            />
+            <span className="font-bold whitespace-nowrap">Hafız unvanı ekle</span>
+            <span className="text-gray-400 text-sm">
+              (okuma ekranındaki ada ve listeden seçilen derecelere "Hafız" eklenir; koordinatör okul seçilince Emine Konukoğlu ve Boyacı Mahmut Ziylan için
+              işaretli, Mahmudiye için işaretsiz gelir)
+            </span>
+          </label>
+
+          <div className="mt-4">
+            <div className="text-gray-300 text-sm font-bold mb-1">Kaydedilen liste (numaraya göre; numarasızlar altta){kayitliListe.length ? ` – ${kayitliListe.length} yarışmacı` : ''}</div>
+            {kayitliListe.length === 0 ? (
+              <div className="text-gray-500 text-sm">Henüz kaydedilmiş yarışmacı yok.</div>
+            ) : (
+              <div className="max-h-64 overflow-y-auto rounded-lg border border-gray-700 divide-y divide-gray-800">
+                {kayitliListe.map((y, i) => {
+                  const sahnede = i === okuyanIdx
+                  return (
+                    <button
+                      key={y.id}
+                      type="button"
+                      onClick={() => setSecili(i)}
+                      className={`w-full text-left px-3 py-2 flex items-center gap-3 ${
+                        sahnede ? 'bg-emerald-900/60 border-l-4 border-emerald-400' : i === secili ? 'bg-blue-900/50 border-l-4 border-blue-400' : 'bg-gray-900/40 border-l-4 border-transparent hover:bg-gray-800'
+                      }`}
+                    >
+                      <span className="w-10 text-right text-gray-400 tabular-nums">{y.sira ?? '–'}</span>
+                      <span className="flex-1">
+                        <b className="text-white">{y.isim}</b>
+                        {y.okul && <span className="text-gray-400"> — {y.okul}</span>}
+                      </span>
+                      {sahnede && <span className="text-emerald-300 text-xs font-bold">SAHNEDE</span>}
+                    </button>
+                  )
+                })}
+              </div>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3 mt-3">
+            <button
+              className={ikincilDugme}
+              disabled={mesgul || listeKirli || komsuYarismaci(kayitliListe, okuyanIdx, secili, 'onceki') === null}
+              onClick={() => sahneyeGetir(komsuYarismaci(kayitliListe, okuyanIdx, secili, 'onceki'))}
+            >
+              ◀ Önceki yarışmacı
+            </button>
+            <button
+              className={anaDugme}
+              disabled={mesgul || listeKirli || komsuYarismaci(kayitliListe, okuyanIdx, secili, 'sonraki') === null}
+              onClick={() => sahneyeGetir(komsuYarismaci(kayitliListe, okuyanIdx, secili, 'sonraki'))}
+            >
+              Sonraki yarışmacı ▶
+            </button>
+            <button className={ikincilDugme} disabled={mesgul || listeKirli || secili < 0} onClick={() => sahneyeGetir(secili)}>
+              Seçiliyi sahneye getir
+            </button>
+            <button className={ikincilDugme} disabled={mesgul || !okuyan} onClick={() => git(-1)}>
+              Bekleme ekranına dön
+            </button>
+          </div>
+          <div className="text-xs text-gray-500 mt-1">
+            "Sonraki/Önceki" sahnedeki yarışmacıdan, o yoksa seçili satırdan, o da yoksa baştan devam eder. Okuma ekranındayken ok tuşları kapalıdır.
+          </div>
+        </div>
 
         <div className={`${kart} mb-4`}>
           <h2 className="text-lg font-bold text-emerald-300 mb-3">Dereceler</h2>
           {[1, 2, 3].map((s) => {
             const k = kisiler[s]
             return (
-              <div key={s} className="grid grid-cols-[2.5rem_1fr] md:grid-cols-[2.5rem_1.3fr_1fr] gap-2 mb-2 items-center">
+              <div key={s} className="grid grid-cols-[2.5rem_1fr] md:grid-cols-[2.5rem_1.3fr_1fr_1fr] gap-2 mb-2 items-center">
                 <b className="text-gray-300">{s}.</b>
                 <input
                   className={girdiSinifi}
-                  list="sonuc-adlar"
                   autoComplete="off"
                   maxLength={200}
                   placeholder={`${DERECE[s - 1]} – ad soyad`}
@@ -396,6 +612,21 @@ export default function SonucReji() {
                   value={k.okul}
                   onChange={(e) => alanDegisti(s, 'okul', e.target.value)}
                 />
+                <select
+                  className={`${girdiSinifi} col-span-2 md:col-span-1`}
+                  aria-label={`${s}. için listeden seç`}
+                  value=""
+                  disabled={!kayitliListe.length}
+                  onChange={(e) => {
+                    const y = kayitliListe[Number(e.target.value)]
+                    if (y) secimUygula(s, y)
+                  }}
+                >
+                  <option value="">{kayitliListe.length ? 'Listeden seç…' : 'Liste boş'}</option>
+                  {kayitliListe.map((y, i) => (
+                    <option key={y.id} value={i}>{`${y.sira ? `${y.sira}. ` : ''}${y.isim}`}</option>
+                  ))}
+                </select>
               </div>
             )
           })}
@@ -407,7 +638,7 @@ export default function SonucReji() {
           </button>
           {temizOnay ? (
             <span className="text-amber-300 text-sm">
-              Yarışma adı, koordinatör okul seçimi ve tüm isimler silinecek, sahne bekleme ekranına dönecek (vurgulu başlık ve alt satır kalır). Onaylamak için tekrar bas.
+              Yarışma adı, koordinatör okul seçimi, yarışmacı listesi, Hafız unvanı seçimi ve tüm isimler silinecek, sahne bekleme ekranına dönecek (vurgulu başlık ve alt satır kalır). Onaylamak için tekrar bas.
             </span>
           ) : (
             <span className="text-gray-400 text-sm">Bir sonraki yarışmaya geçerken kullan.</span>
@@ -425,7 +656,7 @@ export default function SonucReji() {
           <div className="flex flex-wrap items-center gap-3">
             <div className="flex-1 min-w-[16rem] leading-relaxed">
               <div>
-                Sahnede: <b className="text-white">{adimEtiketi(adim)}</b>
+                Sahnede: <b className="text-white">{okuyan && adim === -1 ? `Okuma ekranı – ${unvanliAd(okuyan.isim, hafiz)}` : adimEtiketi(adim)}</b>
                 {bos.length > 0 && (
                   <span className="text-amber-300"> ⚠ Bu yarışmada boş derece: {bos.join(', ')}</span>
                 )}
@@ -445,7 +676,7 @@ export default function SonucReji() {
               {mesgul ? 'Gönderiliyor…' : 'İleri ▶'}
             </button>
           </div>
-          <div className="text-xs text-gray-500 mt-1">Kısayollar: → ya da boşluk = ileri · ← = geri · B = bekleme ekranı</div>
+          <div className="text-xs text-gray-500 mt-1">Kısayollar: → ya da boşluk = ileri · ← = geri · B = bekleme ekranı{okuyan ? ' · (okuma ekranındayken ok tuşları kapalı)' : ''}</div>
         </div>
       </div>
     </div>

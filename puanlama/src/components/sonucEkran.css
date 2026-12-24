@@ -146,3 +146,14 @@
   -webkit-mask-position: center, center; mask-position: center, center;
   -webkit-mask-repeat: repeat, no-repeat; mask-repeat: repeat, no-repeat;
   -webkit-mask-composite: source-in; mask-composite: intersect; }
+
+/* ---- Okuma ekranı (okuyan yarışmacı): sakin; ses, konfeti ve hareket yok, yalnızca yumuşak belirme ---- */
+.sn-okuma-duzen { gap: 3vh; }
+.sn-okuma-duzen .sn-grup .sn-vurgulu.sn-kisa-boy { font-size: calc(var(--f, 1) * min(6.4vw, 11.5vh)); }
+.sn-okuma-duzen .sn-yarisma { font-size: calc(var(--f, 1) * min(3.8vw, 6.8vh)); animation: sn-belir 1s both; }
+.sn-okuma-duzen .sn-grup .sn-alt { animation: sn-belir 1s both; }
+.sn-okuma-duzen .sn-vurgulu, .sn-okuma-duzen .sn-vurgulu.sn-sakin { animation: sn-belir 1s both; }   /* parlama animasyonu yok */
+.sn-okuyan { display: flex; flex-direction: column; align-items: center; gap: 1.2vh; max-width: 92vw; animation: sn-belir 1.2s .2s both; }
+.sn-okuyan-etiket { font-size: min(2vw, 3.6vh); color: var(--sn-vurgu); letter-spacing: .3em; text-transform: uppercase; }
+.sn-okuyan-ad { font-size: calc(var(--f, 1) * min(8.6vw, 16vh)); font-weight: 800; line-height: 1.12; overflow-wrap: anywhere;
+  text-shadow: 0 .5vh 2vh #0008; }

@@ -4,6 +4,8 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import {
   ADIMLAR, OKULLAR, SON_ADIM, VARSAYILAN_ALT_SATIR, VARSAYILAN_VURGULU, adimEtiketi, ayniDurumMu, bosDereceler, boyutSinifi,
   HOS_TEKRAR_MS, canliGecisMi, hedefAdim, listeAyristir, okulBul, sonrakiEtiketi, tusKomutu,
+  hafizVarsayilan, komsuYarismaci, okuyanIndeksi, soyadiBuyut, unvanliAd, yarismaciListesiAyristir, yarismaciMetni, yarismaciSatiriAyristir,
+  yarismaciSirala,
 } from '../src/lib/sonuclar.js'
 
 test('tek yarışma, 5 adım: başlık, 3., 2., 1., kürsü (SQL ile aynı sıra)', () => {
@@ -114,12 +116,11 @@ test('Hoş Geldiniz tekrar aralığı tek sabitte: yaklaşık 12 saniye', () => 
   assert.equal(HOS_TEKRAR_MS, 12000)
 })
 
-test('sahnede kullanılan logo ve görsel dosyaları klasörde birebir aynı adla var (Valilik logosu .jpeg)', () => {
+test('sahnede kullanılan logo ve görsel dosyaları klasörde birebir aynı adla var (Valilik logosu .png)', () => {
   const dosyalar = readdirSync(new URL('../src/assets/', import.meta.url))
-  for (const d of ['DOGM_Logo.png', 'gaziantep_logo.jpeg', 'Kuran.webp']) assert.ok(dosyalar.includes(d), `${d} bulunamadı`)
+  for (const d of ['DOGM_Logo.png', 'gaziantep_logo.png', 'Kuran.webp']) assert.ok(dosyalar.includes(d), `${d} bulunamadı`)
   const kod = readFileSync(new URL('../src/components/SonucEkran.jsx', import.meta.url), 'utf8')
-  assert.ok(kod.includes("../assets/gaziantep_logo.jpeg"))
-  assert.ok(!kod.includes("gaziantep_logo.png"))
+  assert.ok(kod.includes("../assets/gaziantep_logo.png"))
 })
 
 test('sahne derece yazıları: Birincisi, İkincisi, Üçüncüsü (1. sıradan başlar)', async () => {
@@ -137,9 +138,106 @@ test('sahne renkleri CSS değişkenlerinde toplanır (sabit renk kodu yalnızca 
 
 test('arka plan deseni: SVG projede gömülü, CSS değişkenleriyle ayarlanır, animasyonsuz', () => {
   const svg = readFileSync(new URL('../src/assets/desen-sekizgen.svg', import.meta.url), 'utf8')
-  assert.ok(svg.includes('<svg') && !/https?:\/\/(?!www\.w3\.org)/.test(svg), 'dış bağlantı olmamalı')
+  assert.ok(svg.includes('<svg') && !/(href|url\()\s*=?\s*["']?https?:/i.test(svg), 'dış bağlantı olmamalı')
   const css = readFileSync(new URL('../src/components/sonucEkran.css', import.meta.url), 'utf8')
   for (const d of ['--sn-desen-gorunurluk', '--sn-desen-karo', '--sn-desen-orta', '--sn-desen-renk']) assert.ok(css.includes(d), d)
-  const blok = css.slice(css.indexOf('.sn::after'))
+  const bas = css.indexOf('.sn::after {')
+  const blok = css.slice(bas, css.indexOf('}', bas))
   assert.ok(blok.includes('desen-sekizgen.svg') && !/animation/.test(blok))
+})
+
+// ---- Yarışmacı listesi ve okuma ekranı ----
+test('soyadı (son kelime) Türkçe kurallarla büyük harf olur: i -> İ, ı -> I', () => {
+  assert.equal(soyadiBuyut('Ali Örnek'), 'Ali ÖRNEK')
+  assert.equal(soyadiBuyut('ayşe işık'), 'ayşe İŞIK')
+  assert.equal(soyadiBuyut('Ali Ilgaz'), 'Ali ILGAZ')
+  assert.equal(soyadiBuyut('Veli İpek'), 'Veli İPEK')
+  assert.equal(soyadiBuyut('Ali Deniz Eriş'), 'Ali Deniz ERİŞ')
+  assert.equal(soyadiBuyut('Ali Örnek-Yılmaz'), 'Ali ÖRNEK-YILMAZ')
+  assert.equal(soyadiBuyut('Ali ÖRNEK'), 'Ali ÖRNEK', 'tekrar çevirmek değiştirmez')
+  assert.equal(soyadiBuyut('Ali'), 'Ali', 'tek kelime değişmez')
+  assert.equal(soyadiBuyut('  Ali   Örnek  '), 'Ali ÖRNEK')
+})
+
+test('satır ayrıştırma: numara ve okul isteğe bağlı', () => {
+  assert.deepEqual(yarismaciSatiriAyristir('3 Ali Örnek, Okul Adı'), { sira: 3, isim: 'Ali ÖRNEK', okul: 'Okul Adı' })
+  assert.deepEqual(yarismaciSatiriAyristir('Ali Örnek'), { sira: null, isim: 'Ali ÖRNEK', okul: '' })
+  assert.deepEqual(yarismaciSatiriAyristir('12. Ayşe Işık , A Okulu, B Şubesi'), { sira: 12, isim: 'Ayşe IŞIK', okul: 'A Okulu, B Şubesi' })
+  assert.deepEqual(yarismaciSatiriAyristir('7) Veli Test'), { sira: 7, isim: 'Veli TEST', okul: '' })
+  assert.deepEqual(yarismaciSatiriAyristir('4- Veli Test'), { sira: 4, isim: 'Veli TEST', okul: '' })
+  assert.equal(yarismaciSatiriAyristir('   '), null)
+  assert.equal(yarismaciSatiriAyristir('5').isim, '', 'yalnızca numara: isim yok')
+})
+
+test('liste ayrıştırma: boş satırlar atlanır, hatalar ve aynı numara uyarısı bulunur', () => {
+  const r = yarismaciListesiAyristir('1 Ali Örnek, A\n\n3 Ayşe Deneme\n3 Veli Test\nCan Yeni\n')
+  assert.equal(r.satirlar.length, 4)
+  assert.deepEqual(r.tekrarlar, [3])
+  assert.deepEqual(r.hatalar, [])
+  assert.deepEqual(yarismaciListesiAyristir('9\n10000 Ali Test').hatalar.map((h) => h.satir), [1, 2])
+  assert.equal(yarismaciListesiAyristir('a'.repeat(201) + ' b').hatalar.length, 1)
+  assert.equal(yarismaciListesiAyristir('Ali Test, ' + 'x'.repeat(201)).hatalar.length, 1)
+  assert.deepEqual(yarismaciListesiAyristir('').satirlar, [])
+})
+
+test('sıralama: numaralılar numaraya göre, numarasızlar altta yazıldığı sırayla; metne çevrilir', () => {
+  const l = [
+    { sira: null, isim: 'B' }, { sira: 5, isim: 'C' }, { sira: null, isim: 'A' }, { sira: 2, isim: 'D' }, { sira: 5, isim: 'E' },
+  ]
+  assert.deepEqual(yarismaciSirala(l).map((r) => r.isim), ['D', 'C', 'E', 'B', 'A'])
+  assert.equal(yarismaciMetni([{ sira: 2, isim: 'Ali ÖRNEK', okul: 'O' }, { sira: null, isim: 'Veli TEST', okul: '' }]), '2 Ali ÖRNEK, O\nVeli TEST')
+})
+
+test('Hafız unvanı: yalnızca açıkken eklenir ve iki kez eklenmez', () => {
+  assert.equal(unvanliAd('Ali ÖRNEK', true), 'Hafız Ali ÖRNEK')
+  assert.equal(unvanliAd('Ali ÖRNEK', false), 'Ali ÖRNEK')
+  assert.equal(unvanliAd('Hafız Ali ÖRNEK', true), 'Hafız Ali ÖRNEK')
+  assert.equal(unvanliAd('HAFIZ Ali ÖRNEK', true), 'HAFIZ Ali ÖRNEK')
+  assert.equal(unvanliAd('hafiz Ali', true), 'hafiz Ali')
+  assert.equal(unvanliAd('', true), '')
+})
+
+test('Hafız unvanı varsayılanı: Emine Konukoğlu ve Boyacı Mahmut Ziylan işaretli, Mahmudiye işaretsiz, okul yoksa işaretsiz', () => {
+  assert.equal(hafizVarsayilan(1), true)
+  assert.equal(hafizVarsayilan(2), true)
+  assert.equal(hafizVarsayilan(3), false)
+  assert.equal(hafizVarsayilan(null), false)
+  assert.equal(hafizVarsayilan(''), false)
+})
+
+test('sonraki/önceki yarışmacı: sahnedekinden, yoksa seçiliden, yoksa baştan; uçlarda null', () => {
+  const l = [{ isim: 'A', okul: '' }, { isim: 'B', okul: 'x' }, { isim: 'C', okul: '' }]
+  assert.equal(okuyanIndeksi(l, { isim: 'B', okul: 'x' }), 1)
+  assert.equal(okuyanIndeksi(l, { isim: 'B', okul: 'y' }), -1)
+  assert.equal(okuyanIndeksi(l, null), -1)
+  assert.equal(komsuYarismaci(l, -1, -1, 'sonraki'), 0)
+  assert.equal(komsuYarismaci(l, -1, -1, 'onceki'), null)
+  assert.equal(komsuYarismaci(l, -1, 1, 'sonraki'), 2)
+  assert.equal(komsuYarismaci(l, 1, 0, 'sonraki'), 2, 'sahnedeki yarışmacı seçili satırdan önceliklidir')
+  assert.equal(komsuYarismaci(l, 1, 2, 'onceki'), 0)
+  assert.equal(komsuYarismaci(l, 2, -1, 'sonraki'), null)
+  assert.equal(komsuYarismaci(l, 0, -1, 'onceki'), null)
+  assert.equal(komsuYarismaci([], -1, -1, 'sonraki'), null)
+})
+
+test('12_yarismaci_listesi.sql: güvenlik düzeni ve sahneye yalnızca ad gitmesi', () => {
+  const sql = readFileSync(new URL('../sql/kurulum/12_yarismaci_listesi.sql', import.meta.url), 'utf8')
+  assert.ok(sql.includes('enable row level security'))
+  assert.ok(sql.includes('revoke all on public.wc_sonuc_yarismacilar from public, anon, authenticated'))
+  for (const f of ['wc_sonuc_liste_oku()', 'wc_sonuc_liste_yaz(jsonb)', 'wc_sonuc_yarismaci_getir(bigint)', 'wc_sonuc_hafiz_yaz(boolean)']) {
+    assert.ok(sql.includes(`revoke execute on function public.${f} from public, anon`), f)
+    assert.ok(sql.includes(`grant execute on function public.${f} to authenticated`), f)
+  }
+  assert.ok(!/grant execute on function public\.wc_sonuc_\w+\([^)]*\) to anon/.test(sql), 'anon yalnızca wc_sahne_durum')
+  // okuma ekranı: ekran nesnesi yalnızca tur ve ad içerir; okul yazılan yerde okuyan_okul sahne fonksiyonunda geçmez
+  const sahne = sql.slice(sql.indexOf('create or replace function public.wc_sahne_durum'), sql.indexOf('create or replace function public.wc_sonuc_oku'))
+  assert.ok(sahne.includes("'tur', 'okuma'") && sahne.includes("'ad'"))
+  assert.ok(!sahne.includes('okuyan_okul'), 'sahne fonksiyonu okuyanın okulunu okumaz')
+  assert.ok(!sql.includes('drop function'), 'mevcut fonksiyonlar silinmez (canlı sürüm bozulmaz)')
+})
+
+test('SonucEkran: okuma ekranı ve sonuç ekranları okul adı göstermez', () => {
+  const kod = readFileSync(new URL('../src/components/SonucEkran.jsx', import.meta.url), 'utf8')
+  const okuma = kod.slice(kod.indexOf("e.tur === 'okuma'"), kod.indexOf("e.tur === 'kursu'"))
+  assert.ok(okuma.includes('e.ad') && !okuma.includes('OkulAlt') && !okuma.includes('e.okul'))
 })

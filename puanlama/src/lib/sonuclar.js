@@ -12,18 +12,21 @@ export const OKULLAR = [
     ad: 'Emine Konukoğlu İmam Hatip Ortaokulu',
     yarisma: 'İmam Hatip Liseleri Arası Hafızlık Yarışması',
     logo: 'Emine_K_logo.jpg',
+    hafiz: true, // koordinatör okul seçilince "Hafız unvanı ekle" kutusu bu değerle gelir (elle değiştirilebilir)
   },
   {
     id: 2,
     ad: 'Boyacı Mahmut Ziylan İmam Hatip Ortaokulu',
     yarisma: 'İmam Hatip Ortaokulları Arası Hafızlık Yarışması',
     logo: 'okul-logo.png',
+    hafiz: true,
   },
   {
     id: 3,
     ad: 'Mahmudiye Anadolu İmam Hatip Lisesi',
     yarisma: 'İmam Hatip Liseleri Arası Kur’an-ı Kerim’i Güzel Okuma Yarışması',
     logo: 'Mahmudiye_logo.jpeg',
+    hafiz: false,
   },
 ]
 export const okulBul = (id) => OKULLAR.find((o) => o.id === Number(id)) ?? null
@@ -104,4 +107,101 @@ export function listeAyristir(metin) {
     if (isim.trim()) harita.set(isim.trim(), okul.join(' - ').trim())
   }
   return harita
+}
+
+// ---------------------------------------------------------------------------------------------
+// Yarışmacı listesi (okuma ekranı). Satır biçimi: "3 Ali Örnek, Okul Adı" — baştaki numara ve virgülden sonraki okul isteğe bağlı.
+// ---------------------------------------------------------------------------------------------
+export const SIRA_EN_COK = 9999
+export const LISTE_EN_COK = 1000
+export const ALAN_EN_COK = 200
+
+// Koordinatör okul seçilince "Hafız unvanı ekle" kutusunun varsayılanı (seçilmediyse işaretsiz).
+export const hafizVarsayilan = (okulId) => Boolean(okulBul(okulId)?.hafiz)
+
+export const trBuyuk = (s) => String(s ?? '').toLocaleUpperCase('tr-TR')
+
+// Soyadı (son kelime) Türkçe kurallarla büyük harfe çevrilir (i -> İ, ı -> I). Tek kelimelik ad değişmez.
+export function soyadiBuyut(isim) {
+  const k = String(isim ?? '').trim().split(/\s+/).filter(Boolean)
+  if (k.length < 2) return k.join(' ')
+  k[k.length - 1] = trBuyuk(k[k.length - 1])
+  return k.join(' ')
+}
+
+// Ada "Hafız" unvanı ekler (zaten varsa tekrar eklemez; büyük/küçük harf ve ı/i fark etmez).
+export function unvanliAd(isim, hafiz) {
+  const ad = String(isim ?? '').trim()
+  if (!hafiz || !ad) return ad
+  const kucuk = ad.toLocaleLowerCase('tr-TR')
+  return kucuk.startsWith('hafız ') || kucuk.startsWith('hafiz ') ? ad : `Hafız ${ad}`
+}
+
+// Tek satır -> { sira, isim, okul } ya da null (boş satır). Numara: "3 ", "3. ", "3) ", "3- ", "3: " ile başlayabilir.
+export function yarismaciSatiriAyristir(satir) {
+  let s = String(satir ?? '').trim()
+  if (!s) return null
+  let sira = null
+  const m = s.match(/^(\d+)(?:\s*[.)\-:]\s*|\s+)(.*)$/)
+  if (m) {
+    sira = Number(m[1])
+    s = m[2].trim()
+  } else if (/^\d+$/.test(s)) {
+    return { sira: Number(s), isim: '', okul: '' }
+  }
+  const i = s.indexOf(',')
+  const ham = (i < 0 ? s : s.slice(0, i)).replace(/\s+/g, ' ').trim()
+  const okul = i < 0 ? '' : s.slice(i + 1).replace(/\s+/g, ' ').trim()
+  return { sira, isim: soyadiBuyut(ham), okul }
+}
+
+// Metin kutusu -> { satirlar: [{sira, isim, okul, satir}], hatalar: [{satir, mesaj}], tekrarlar: [numara] }
+// tekrarlar: birden çok satırda yazılmış numaralar (uyarı; kaydı engellemez). hatalar kaydı engeller.
+export function yarismaciListesiAyristir(metin) {
+  const satirlar = []
+  const hatalar = []
+  String(metin ?? '').split(/\r?\n/).forEach((ham, i) => {
+    const r = yarismaciSatiriAyristir(ham)
+    if (!r) return
+    const satir = i + 1
+    if (!r.isim) return hatalar.push({ satir, mesaj: 'İsim yok' })
+    if (r.sira !== null && (r.sira < 1 || r.sira > SIRA_EN_COK)) return hatalar.push({ satir, mesaj: `Numara 1 ile ${SIRA_EN_COK} arasında olmalı` })
+    if (r.isim.length > ALAN_EN_COK || r.okul.length > ALAN_EN_COK) return hatalar.push({ satir, mesaj: `İsim ve okul en fazla ${ALAN_EN_COK} karakter` })
+    satirlar.push({ ...r, satir })
+  })
+  if (satirlar.length > LISTE_EN_COK) hatalar.push({ satir: 0, mesaj: `En fazla ${LISTE_EN_COK} yarışmacı` })
+  const sayac = new Map()
+  for (const r of satirlar) if (r.sira !== null) sayac.set(r.sira, (sayac.get(r.sira) ?? 0) + 1)
+  const tekrarlar = [...sayac].filter(([, n]) => n > 1).map(([k]) => k).sort((a, b) => a - b)
+  return { satirlar, hatalar, tekrarlar }
+}
+
+// Listeyi veritabanındaki sırayla gösterir: numaralılar numaraya göre, numarasızlar altta yazıldığı sırayla (kararlı sıralama).
+export function yarismaciSirala(liste) {
+  return liste
+    .map((r, i) => ({ r, i }))
+    .sort((a, b) => (a.r.sira ?? Infinity) - (b.r.sira ?? Infinity) || a.i - b.i)
+    .map((x) => x.r)
+}
+
+// Kaydedilmiş liste -> metin kutusu satırları
+export const yarismaciMetni = (liste) =>
+  liste.map((r) => `${r.sira ? `${r.sira} ` : ''}${r.isim}${r.okul ? `, ${r.okul}` : ''}`).join('\n')
+
+// Sahnedeki yarışmacıyı listede bulur (kimlik değişse de ad+okul eşleşmesiyle). Yoksa -1.
+export function okuyanIndeksi(liste, okuyan) {
+  if (!okuyan) return -1
+  return liste.findIndex((r) => r.isim === okuyan.isim && (r.okul ?? '') === (okuyan.okul ?? ''))
+}
+
+// "Sonraki / Önceki yarışmacı" hedefi: sahnedeki yarışmacıdan, yoksa seçili satırdan, o da yoksa baştan başlar. Uçta null.
+export function komsuYarismaci(liste, okuyanIdx, seciliIdx, yon) {
+  if (!liste.length) return null
+  const dayanak = okuyanIdx >= 0 ? okuyanIdx : seciliIdx
+  if (yon === 'sonraki') {
+    const i = dayanak >= 0 ? dayanak + 1 : 0
+    return i < liste.length ? i : null
+  }
+  if (dayanak < 0) return null
+  return dayanak > 0 ? dayanak - 1 : null
 }
