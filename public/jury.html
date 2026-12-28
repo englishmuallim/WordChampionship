@@ -7,6 +7,7 @@
     <title>Word Championship - Jüri Paneli</title>
     <script src="https://cdn.tailwindcss.com/3.4.3"></script>
     <script src="/socket.io/socket.io.js"></script>
+    <script src="/oturum.js"></script>
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta http-equiv="Pragma" content="no-cache">
     <meta http-equiv="Expires" content="0">
@@ -82,13 +83,9 @@
     </template>
 
     <script>
-        const socket = io();
-        const userInfo = JSON.parse(localStorage.getItem('user'));
+        const { socket, user: userInfo } = oturumAc('jury');
 
-        if (!userInfo || userInfo.role !== 'jury') {
-            alert('Bu sayfaya erişim yetkiniz yok!');
-            window.location.href = '/';
-        } else {
+        if (userInfo.name) {
             document.getElementById('jury-name').textContent = userInfo.name + " (" + userInfo.target_grades + ". Sınıflar)";
         }
 
@@ -268,6 +265,7 @@
             if (onay) {
                 // localStorage'daki kullanıcı bilgilerini sil (sayfa yenilense de artık giriş yapmamış sayılır)
                 localStorage.removeItem('user');
+                localStorage.removeItem('token');
                 // Ana sayfaya (Giriş ekranına) yönlendir
                 window.location.href = '/';
             }

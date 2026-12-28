@@ -47,6 +47,19 @@
     </div>
 
     <script>
+        // Başka bir sayfadan oturum nedeniyle dönüldüyse açıklamasını göster
+        const nedenler = {
+            sure: 'Oturumunuzun süresi doldu veya geçersiz. Lütfen tekrar giriş yapın.',
+            yetki: 'Bu sayfaya erişim yetkiniz yok. Yetkili hesapla giriş yapın.',
+            giris: 'Devam etmek için lütfen giriş yapın.'
+        };
+        const neden = new URLSearchParams(location.search).get('neden');
+        if (Object.hasOwn(nedenler, neden)) {
+            const kutu = document.getElementById('errorMessage');
+            kutu.textContent = nedenler[neden];
+            kutu.classList.remove('hidden');
+        }
+
         document.getElementById('loginForm').addEventListener('submit', async (e) => {
             e.preventDefault();
             const username = document.getElementById('username').value;
@@ -66,6 +79,7 @@
                 if (response.ok) {
                     // Kullanıcı bilgilerini tarayıcıya kaydet
                     localStorage.setItem('user', JSON.stringify(data.user));
+                    localStorage.setItem('token', data.token);
 
                     // Rolüne göre ilgili sayfaya yönlendir
                     if (data.user.role === 'admin') window.location.href = '/admin.html';

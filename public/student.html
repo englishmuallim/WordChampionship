@@ -7,6 +7,7 @@
     <title>Word Championship - Yarışmacı</title>
     <script src="https://cdn.tailwindcss.com/3.4.3"></script>
     <script src="/socket.io/socket.io.js"></script>
+    <script src="/oturum.js"></script>
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta http-equiv="Pragma" content="no-cache">
     <meta http-equiv="Expires" content="0">
@@ -81,16 +82,10 @@
         </div>
 
         <script>
-            const socket = io();
+            // Oturumu kontrol eder; öğrenci değilse giriş sayfasına gönderir
+            const { socket, user: userInfo } = oturumAc('student');
 
-            // Giriş yaparken localStorage'a kaydettiğimiz bilgileri alıyoruz
-            const userInfo = JSON.parse(localStorage.getItem('user'));
-
-            // Eğer kişi öğrenci değilse kapı dışarı et
-            if (!userInfo || userInfo.role !== 'student') {
-                alert('Bu sayfaya erişim yetkiniz yok!');
-                window.location.href = '/';
-            } else {
+            if (userInfo.name) {
                 document.getElementById('student-name').textContent = "Hoş geldin, " + userInfo.name;
             }
 
@@ -252,6 +247,7 @@
                 if (onay) {
                     // localStorage'daki kullanıcı bilgilerini sil (sayfa yenilense de artık giriş yapmamış sayılır)
                     localStorage.removeItem('user');
+                    localStorage.removeItem('token');
                     // Ana sayfaya (Giriş ekranına) yönlendir
                     window.location.href = '/';
                 }

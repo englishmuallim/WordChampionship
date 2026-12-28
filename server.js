@@ -4,6 +4,16 @@ const http = require('http');
 const { Server } = require('socket.io');
 const { createClient } = require('@supabase/supabase-js');
 const path = require('path');
+const crypto = require('crypto');
+
+// Oturum anahtarlarını imzalayan sır yalnızca ortam değişkeninden gelir
+const SESSION_SECRET = (process.env.SESSION_SECRET || '').trim();
+if (!SESSION_SECRET) {
+    console.error('UYARI: SESSION_SECRET tanımlı değil. Sunucu BAŞLATILMADI.');
+    console.error('.env dosyasına (veya sunucu ortam değişkenlerine) SESSION_SECRET ekleyin.');
+    process.exit(1);
+}
+const OTURUM_SURESI_MS = 12 * 60 * 60 * 1000;
 
 const app = express();
 const server = http.createServer(app);
@@ -43,6 +53,67 @@ function guvenliOn(socket, olay, isleyici) {
     });
 }
 
+// --- OTURUM: imzalı ve süreli anahtar ---
+function imzala(veri) {
+    return crypto.createHmac('sha256', SESSION_SECRET).update(veri).digest('base64url');
+}
+
+function anahtarUret(user) {
+    const govde = Buffer.from(JSON.stringify({
+        id: user.id,
+        name: user.name,
+        role: user.role,
+        grades: user.target_grades,
+        exp: Date.now() + OTURUM_SURESI_MS
+    })).toString('base64url');
+    return `${govde}.${imzala(govde)}`;
+}
+
+// Geçerliyse oturum bilgisini, değilse null döndürür
+function anahtarCoz(anahtar) {
+    if (typeof anahtar !== 'string') return null;
+    const [govde, imza, fazla] = anahtar.split('.');
+    if (!govde || !imza || fazla !== undefined) return null;
+    const beklenen = Buffer.from(imzala(govde));
+    const gelen = Buffer.from(imza);
+    if (gelen.length !== beklenen.length || !crypto.timingSafeEqual(gelen, beklenen)) return null;
+    const oturum = JSON.parse(Buffer.from(govde, 'base64url').toString('utf8'));
+    return oturum.exp > Date.now() ? oturum : null;
+}
+
+// Her olayda rol sunucuda kontrol edilir
+function yetkili(socket, rol, olay) {
+    const oturum = socket.data.oturum;
+    if (oturum && oturum.exp <= Date.now()) {
+        socket.emit('oturum_bitti');
+        socket.disconnect(true);
+        return null;
+    }
+    if (oturum?.role !== rol) {
+        console.warn(`Yetkisiz olay reddedildi: ${olay}`);
+        return null;
+    }
+    return oturum;
+}
+
+// Jürinin sorumlu olduğu sınıflar ('5' veya '5,6')
+function siniflar(oturum) {
+    return String(oturum.grades ?? '').split(',').map(g => g.trim()).filter(Boolean);
+}
+
+// Anahtarsız bağlantı (sahne ekranı) kabul edilir ama hiçbir olayı çalıştıramaz.
+// Anahtar gönderen ekranın anahtarı geçerli ve rolü o sayfaya uygun olmalıdır.
+io.use((socket, next) => {
+    const { token, sayfa } = socket.handshake.auth || {};
+    if (token === undefined && sayfa === undefined) return next();
+    let oturum = null;
+    try { oturum = anahtarCoz(token); } catch { /* bozuk anahtar */ }
+    if (!oturum) return next(new Error('oturum_gecersiz'));
+    if (sayfa !== oturum.role) return next(new Error('yetkisiz'));
+    socket.data.oturum = oturum;
+    next();
+});
+
 // 1. ANA SAYFAYI LOGIN'E YÖNLENDİR
 app.get('/', (req, res) => {
     res.sendFile(path.join(__dirname, 'public', 'login.html'));
@@ -77,7 +148,7 @@ app.post('/api/login', async (req, res) => {
 
         console.log("Giriş Başarılı! Yönlendiriliyor...");
         const { password: _, ...userWithoutPassword } = user;
-        res.json({ user: userWithoutPassword });
+        res.json({ user: userWithoutPassword, token: anahtarUret(user) });
 
     } catch (err) {
         console.error("Sunucu tarafında beklenmeyen hata:", hataOzeti(err));
@@ -116,8 +187,18 @@ io.on('connection', (socket) => {
     socket.emit('hybrid_mode_status', isHybridMode);
     socket.emit('restore_answers', pendingAnswers);
 
+    // Süresi dolan oturum, ekran boşta beklese bile kapatılır
+    if (socket.data.oturum) {
+        const sayac = setTimeout(() => {
+            socket.emit('oturum_bitti');
+            socket.disconnect(true);
+        }, socket.data.oturum.exp - Date.now());
+        socket.on('disconnect', () => clearTimeout(sayac));
+    }
+
     // Admin F5 atarsa sunucudaki güncel sayacı fısılda
     socket.on('admin_sync_request', () => {
+        if (!yetkili(socket, 'admin', 'admin_sync_request')) return;
         socket.emit('admin_vars_sync', {
             round: serverRound,
             wordIndex: serverWordIndex
@@ -126,6 +207,7 @@ io.on('connection', (socket) => {
 
     // Admin'den gelen komutları yöneten ana merkez
     guvenliOn(socket, 'admin_command', async (data) => {
+        if (!yetkili(socket, 'admin', 'admin_command')) return;
         if (typeof data.action !== 'string') return;
         console.log("Gelen Admin Komutu:", data.action.slice(0, 40));
 
@@ -268,22 +350,49 @@ io.on('connection', (socket) => {
 
     // YENİ: Öğrenciden gelen cevapları yakala ve Jüriye ilet
     guvenliOn(socket, 'submit_answer', (data) => {
+        const oturum = yetkili(socket, 'student', 'submit_answer');
+        if (!oturum || typeof data.answer !== 'string') return;
+        // Kimlik, ad ve sınıf oturumdan alınır; istemciden gelene güvenilmez
+        const cevap = {
+            student_id: oturum.id,
+            name: oturum.name,
+            grade: oturum.grades,
+            answer: data.answer,
+            focus_lost: data.focus_lost === true
+        };
         console.log('Öğrenci cevabı geldi.');
-        io.emit('student_answered', data);
+        io.emit('student_answered', cevap);
         // Öğrenciden cevap geldiğinde:
-        pendingAnswers.push(data); // Cevabı hafızaya al
+        pendingAnswers.push(cevap); // Cevabı hafızaya al
     });
 
     // YENİ: Öğrenci sekme değiştirirse (Kopya şüphesi) Jüriyi uyar
-    guvenliOn(socket, 'focus_lost', (data) => {
+    // Bu olay veri taşımasa da olur; her şey oturumdan alınır
+    socket.on('focus_lost', () => {
+        const oturum = yetkili(socket, 'student', 'focus_lost');
+        if (!oturum) return;
         console.log('DİKKAT! Odak kaybı bildirildi.');
-        io.emit('student_focus_lost', data);
+        io.emit('student_focus_lost', { student_id: oturum.id, name: oturum.name, grade: oturum.grades });
     });
     // (server.js içindeki socket.on bloğuna ekle)
 
     // Jüriden gelen değerlendirmeyi (Doğru/Yanlış) veritabanına kaydet
     guvenliOn(socket, 'save_evaluation', async (data) => {
+        const oturum = yetkili(socket, 'jury', 'save_evaluation');
+        if (!oturum) return;
         try {
+            // Jüri yalnızca kendi sınıflarındaki öğrencileri puanlayabilir
+            const { data: ogrenci, error: ogrenciHatasi } = await supabase
+                .from('users')
+                .select('role, target_grades')
+                .eq('id', data.user_id)
+                .single();
+
+            if (ogrenciHatasi || ogrenci?.role !== 'student' || !siniflar(oturum).includes(String(ogrenci.target_grades))) {
+                console.warn('Değerlendirme reddedildi: öğrenci doğrulanamadı.');
+                return;
+            }
+
             const { error } = await supabase
                 .from('student_responses')
                 .insert([{
@@ -307,13 +416,16 @@ io.on('connection', (socket) => {
     });
     // Jürinin gerçek öğrenci listesini istemesi
     socket.on('request_students', async () => {
+        const oturum = yetkili(socket, 'jury', 'request_students');
+        if (!oturum) return;
         try {
             const { data: students, error } = await supabase
                 .from('users')
                 .select('id, name, target_grades, role');
 
             if (students) {
-                socket.emit('student_list', students);
+                socket.emit('student_list', students.filter(o =>
+                    o.role === 'student' && siniflar(oturum).includes(String(o.target_grades))));
             }
         } catch (err) {
             console.error("Öğrenci listesi çekilemedi:", hataOzeti(err));
