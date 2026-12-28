@@ -21,6 +21,28 @@ const supabase = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_KEY
 app.use(express.static(path.join(__dirname, 'public')));
 app.use(express.json());
 
+// Loga ham hata nesnesi yazılmaz: içinde şifre, veri veya veritabanı adresi olabilir
+function hataOzeti(err) {
+    if (err?.code) return `kod=${err.code}`;
+    if (String(err?.message).includes('fetch failed')) return 'veritabanına bağlanılamadı';
+    return err?.name || 'bilinmeyen hata';
+}
+
+// Boş veya bozuk socket mesajı sunucuyu çökertmesin
+function guvenliOn(socket, olay, isleyici) {
+    socket.on(olay, async (data) => {
+        if (data === null || typeof data !== 'object' || Array.isArray(data)) {
+            console.warn(`Geçersiz mesaj yok sayıldı: ${olay}`);
+            return;
+        }
+        try {
+            await isleyici(data);
+        } catch (err) {
+            console.error(`${olay} işlenemedi:`, hataOzeti(err));
+        }
+    });
+}
+
 // 1. ANA SAYFAYI LOGIN'E YÖNLENDİR
 app.get('/', (req, res) => {
     res.sendFile(path.join(__dirname, 'public', 'login.html'));
@@ -28,11 +50,13 @@ app.get('/', (req, res) => {
 
 // 2. LOGIN API (KİMLİK KONTROLÜ)
 app.post('/api/login', async (req, res) => {
+    if (typeof req.body?.username !== 'string' || typeof req.body?.password !== 'string') {
+        return res.status(400).json({ message: 'Geçersiz giriş isteği.' });
+    }
+
     // trim() ile kazara girilen boşlukları siliyoruz
     const username = req.body.username.trim();
     const password = req.body.password.trim();
-
-    console.log(`Giriş denemesi: Kullanıcı=${username}, Şifre=${password}`);
 
     try {
         const { data: user, error } = await supabase
@@ -42,9 +66,9 @@ app.post('/api/login', async (req, res) => {
             .eq('password', password)
             .single();
 
-        // Eğer Supabase bir hata döndürdüyse bunu terminalde görelim
+        // Eğer Supabase bir hata döndürdüyse yalnızca özetini görelim
         if (error) {
-            console.log("Supabase'den Gelen Hata Detayı:", error);
+            console.log("Giriş başarısız:", hataOzeti(error));
         }
 
         if (error || !user) {
@@ -56,14 +80,24 @@ app.post('/api/login', async (req, res) => {
         res.json({ user: userWithoutPassword });
 
     } catch (err) {
-        console.error("Sunucu tarafında beklenmeyen hata:", err);
+        console.error("Sunucu tarafında beklenmeyen hata:", hataOzeti(err));
         res.status(500).json({ message: 'Sunucu hatası oluştu.' });
     }
+});
+
+// Bozuk istek gövdesi: Express'in varsayılan hata kaydı gövdeyi (şifre dahil) loga yazar
+app.use((err, req, res, next) => {
+    console.warn("Geçersiz istek:", err.type || err.name);
+    if (res.headersSent) return req.socket.destroy();
+    res.status(err.status || 500).json({ message: 'Geçersiz istek.' });
 });
 
 // Socket.io Bağlantısı
 io.on('connection', (socket) => {
     console.log('Bir ekran bağlandı:', socket.id);
+
+    // İstemci 'error' adlı bir olay gönderirse, dinleyici yoksa sunucu kapanır
+    socket.on('error', () => console.warn('Geçersiz mesaj yok sayıldı: error'));
 
     // --- YENİ SAHNE VE ÖĞRENCİ F5 KALKANI ---
     if (currentStageState) {
@@ -91,8 +125,9 @@ io.on('connection', (socket) => {
     });
 
     // Admin'den gelen komutları yöneten ana merkez
-    socket.on('admin_command', async (data) => {
-        console.log("Gelen Admin Komutu:", data.action);
+    guvenliOn(socket, 'admin_command', async (data) => {
+        if (typeof data.action !== 'string') return;
+        console.log("Gelen Admin Komutu:", data.action.slice(0, 40));
 
         if (data.action === 'start_round') {
             // Admin'den gelen doğru değişken isimlerini (round ve wordIndex) kaydediyoruz
@@ -117,9 +152,9 @@ io.on('connection', (socket) => {
                 data.wordData = word;
                 currentStageState = data; // YENİ: Bu kelimeyi ve turu hafızaya kazı
                 io.emit('new_command', data);
-            } catch (err) { console.error("Hata:", err); }
+            } catch (err) { console.error("Hata:", hataOzeti(err)); }
         }
-        if (data.action === 'reveal_rank') {
+        else if (data.action === 'reveal_rank') {
             // Admin'den gelen "3'leri aç", "2'leri aç" komutunu sahneye fırlat
             io.emit('reveal_rank', data.rank);
             return;
@@ -191,7 +226,7 @@ io.on('connection', (socket) => {
                     groupedLeaderboard[g].sort((a, b) => b.score - a.score);
                 }
 
-                console.log("Sahneye gönderilen 4'lü şampiyonlar listesi:", groupedLeaderboard);
+                console.log("Şampiyonlar listesi sahneye gönderiliyor.");
 
                 // YENİ: Liderlik tablosu açıldığını ve güncel puanları sunucu hafızasına kazı
                 currentStageState = { action: 'show_results', data: groupedLeaderboard };
@@ -199,7 +234,7 @@ io.on('connection', (socket) => {
                 io.emit('leaderboard_data', groupedLeaderboard);
 
             } catch (err) {
-                console.error("Puan hesaplama hatası:", err.message);
+                console.error("Puan hesaplama hatası:", hataOzeti(err));
             }
         }
         // YENİ EKLENEN SIFIRLAMA KOMUTU
@@ -217,7 +252,7 @@ io.on('connection', (socket) => {
                 console.log("Tüm cevaplar başarıyla silindi.");
                 io.emit('leaderboard_data', []); // Sahnede liderlik tablosu açıksa onu da boşalt
             } catch (err) {
-                console.error("Sıfırlama hatası:", err.message);
+                console.error("Sıfırlama hatası:", hataOzeti(err));
             }
         }
         else if (data.action === 'toggle_hybrid') {
@@ -226,28 +261,28 @@ io.on('connection', (socket) => {
         }
         else {
             // Butonlara tıklanarak gönderilen komutlar için hafızayı güncelle
-            currentStageState = data;
             io.emit('new_command', data);
+            currentStageState = data;
         }
     });
 
     // YENİ: Öğrenciden gelen cevapları yakala ve Jüriye ilet
-    socket.on('submit_answer', (data) => {
-        console.log('Öğrenci Cevabı Geldi:', data);
+    guvenliOn(socket, 'submit_answer', (data) => {
+        console.log('Öğrenci cevabı geldi.');
         io.emit('student_answered', data);
         // Öğrenciden cevap geldiğinde:
         pendingAnswers.push(data); // Cevabı hafızaya al
     });
 
     // YENİ: Öğrenci sekme değiştirirse (Kopya şüphesi) Jüriyi uyar
-    socket.on('focus_lost', (data) => {
-        console.log('DİKKAT! Odak Kaybı:', data);
+    guvenliOn(socket, 'focus_lost', (data) => {
+        console.log('DİKKAT! Odak kaybı bildirildi.');
         io.emit('student_focus_lost', data);
     });
     // (server.js içindeki socket.on bloğuna ekle)
 
     // Jüriden gelen değerlendirmeyi (Doğru/Yanlış) veritabanına kaydet
-    socket.on('save_evaluation', async (data) => {
+    guvenliOn(socket, 'save_evaluation', async (data) => {
         try {
             const { error } = await supabase
                 .from('student_responses')
@@ -260,12 +295,12 @@ io.on('connection', (socket) => {
                 }]);
 
             if (error) {
-                console.error("Supabase Kayıt Hatası:", error.message);
+                console.error("Supabase Kayıt Hatası:", hataOzeti(error));
             } else {
-                console.log(`Değerlendirme kaydedildi: User ID ${data.user_id}, Sonuç: ${data.is_correct}`);
+                console.log("Değerlendirme kaydedildi.");
             }
         } catch (err) {
-            console.error("Değerlendirme İşlem Hatası:", err.message);
+            console.error("Değerlendirme İşlem Hatası:", hataOzeti(err));
         }
         // Jüri puan verince, o öğrencinin cevabını bekleme listesinden çıkar
         pendingAnswers = pendingAnswers.filter(ans => ans.student_id !== data.user_id);
@@ -281,7 +316,7 @@ io.on('connection', (socket) => {
                 socket.emit('student_list', students);
             }
         } catch (err) {
-            console.error("Öğrenci listesi çekilemedi:", err);
+            console.error("Öğrenci listesi çekilemedi:", hataOzeti(err));
         }
     });
 });
