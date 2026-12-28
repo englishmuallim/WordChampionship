@@ -28,6 +28,21 @@
         .timer-active {
             animation: pulse-ring 1s infinite;
         }
+
+        /* Puan durumu: tüm ölçüler --s ile birlikte küçülür, böylece liste ekrana sığar */
+        #leaderboard-screen { --s: 1; }
+        .lb-title { font-size: calc(3.75rem * var(--s)); line-height: 1; margin-bottom: calc(2rem * var(--s)); }
+        .lb-list { padding: calc(2rem * var(--s)); margin-top: calc(2rem * var(--s)); }
+        .lb-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: calc(1.5rem * var(--s)); }
+        .lb-col { padding: calc(1.25rem * var(--s)) calc(0.75rem * var(--s)); gap: calc(1rem * var(--s)); min-width: 0; }
+        .lb-head { font-size: calc(2.25rem * var(--s)); line-height: 1.11; margin-bottom: calc(0.5rem * var(--s)); padding-bottom: calc(1rem * var(--s)); }
+        .lb-empty { min-height: calc(200px * var(--s)); font-size: calc(1.25rem * var(--s)); line-height: 1.4; }
+        .lb-card { padding: calc(0.75rem * var(--s)) calc(0.75rem * var(--s)); }
+        .lb-name { font-size: calc(1.25rem * var(--s)); line-height: 1.25; }
+        .lb-rank-1 { font-size: calc(2.25rem * var(--s)); }
+        .lb-rank-2 { font-size: calc(1.875rem * var(--s)); }
+        .lb-rank-n { font-size: calc(1.5rem * var(--s)); }
+        .lb-score { font-size: calc(1.875rem * var(--s)); line-height: 1.2; }
     </style>
 </head>
 
@@ -96,7 +111,7 @@
         </div>
 
         <div id="leaderboard-screen" class="hidden flex-col items-center justify-center flex-grow w-full mt-4">
-            <h2 class="text-6xl font-black text-white mb-8 tracking-tighter drop-shadow-lg">🏆 GÜNCEL PUAN DURUMU</h2>
+            <h2 class="lb-title font-black text-white tracking-tighter drop-shadow-lg">🏆 GÜNCEL PUAN DURUMU</h2>
             <div id="leaderboard-list"
                 class="w-full max-w-4xl bg-gray-800/50 rounded-3xl p-8 border-2 border-gray-700 backdrop-blur-sm shadow-2xl flex flex-col gap-4">
             </div>
@@ -271,36 +286,36 @@
 
             // LİSTEYİ TEMİZLE VE GENİŞLET
             leaderboardList.innerHTML = '';
-            leaderboardList.className = 'w-full max-w-7xl bg-gray-800/50 rounded-3xl p-8 border-2 border-gray-700 backdrop-blur-sm shadow-2xl flex flex-col gap-4 mt-8';
+            leaderboardList.className = 'lb-list w-full max-w-7xl bg-gray-800/50 rounded-3xl border-2 border-gray-700 backdrop-blur-sm shadow-2xl flex flex-col gap-4';
 
             // 4'LÜ IZGARA (GRID) OLUŞTUR
             const gridContainer = document.createElement('div');
-            gridContainer.className = "grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 w-full";
+            gridContainer.className = "lb-grid grid w-full";
 
             const grades = ["5", "6", "7", "8"];
 
             grades.forEach(grade => {
                 const students = (groupedData && groupedData[grade]) ? groupedData[grade] : [];
                 const gradeCol = document.createElement('div');
-                gradeCol.className = "bg-gray-800/90 rounded-3xl p-5 border border-gray-600 shadow-2xl flex flex-col gap-4 transition-transform hover:-translate-y-1";
+                gradeCol.className = "lb-col bg-gray-800/90 rounded-3xl border border-gray-600 shadow-2xl flex flex-col transition-transform hover:-translate-y-1";
 
-                let htmlContent = `<h2 class="text-4xl font-black text-center text-blue-400 mb-2 border-b-2 border-gray-600 pb-4 shadow-sm">${grade}. SINIF</h2>`;
+                let htmlContent = `<h2 class="lb-head font-black text-center text-blue-400 border-b-2 border-gray-600 shadow-sm">${grade}. SINIF</h2>`;
 
                 if (students.length === 0) {
-                    htmlContent += `<div class="flex-1 flex items-center justify-center min-h-[200px]"><p class="text-center text-gray-500 font-bold text-xl">Henüz puan alan yok</p></div>`;
+                    htmlContent += `<div class="lb-empty flex-1 flex items-center justify-center"><p class="text-center text-gray-500 font-bold">Henüz puan alan yok</p></div>`;
                 } else {
                     students.forEach((item, index) => {
-                        let rankStyle = "text-gray-500 text-2xl";
+                        let rankStyle = "text-gray-500 lb-rank-n";
                         let cardStyle = "bg-gray-900/60";
 
                         if (index === 0) {
-                            rankStyle = "text-yellow-400 text-4xl drop-shadow-[0_0_10px_rgba(250,204,21,0.8)]"; // Altın
+                            rankStyle = "text-yellow-400 lb-rank-1 drop-shadow-[0_0_10px_rgba(250,204,21,0.8)]"; // Altın
                             cardStyle = "bg-gradient-to-r from-yellow-900/50 to-gray-900/80 border border-yellow-600/50 shadow-lg";
                         } else if (index === 1) {
-                            rankStyle = "text-gray-300 text-3xl drop-shadow-[0_0_8px_rgba(209,213,219,0.8)]"; // Gümüş
+                            rankStyle = "text-gray-300 lb-rank-2 drop-shadow-[0_0_8px_rgba(209,213,219,0.8)]"; // Gümüş
                             cardStyle = "bg-gradient-to-r from-gray-700/50 to-gray-900/80 border border-gray-500/50";
                         } else if (index === 2) {
-                            rankStyle = "text-amber-600 text-3xl drop-shadow-[0_0_8px_rgba(217,119,6,0.8)]"; // Bronz
+                            rankStyle = "text-amber-600 lb-rank-2 drop-shadow-[0_0_8px_rgba(217,119,6,0.8)]"; // Bronz
                             cardStyle = "bg-gradient-to-r from-amber-900/40 to-gray-900/80 border border-amber-700/50";
                         }
 
@@ -311,23 +326,65 @@
 
                         // YENİ: opacity-0 ve translate-y-4 ile kutuları başta GÖRÜNMEZ yapıyoruz
                         htmlContent += `
-                            <div class="flex justify-between items-center ${cardStyle} p-4 rounded-xl transition-all duration-1000 ease-out opacity-0 translate-y-4 ${revealTrigger}">
-                                <div class="flex items-center gap-4 overflow-hidden">
-                                    <span class="font-black w-10 text-center ${rankStyle}">#${index + 1}</span>
-                                    <p class="text-xl font-bold text-white truncate max-w-[160px]">${item.name}</p>
+                            <div class="lb-card flex flex-col justify-between ${cardStyle} rounded-xl transition-[opacity,transform] duration-1000 ease-out opacity-0 translate-y-4 ${revealTrigger}">
+                                <p class="lb-name w-full font-bold text-white"></p>
+                                <div class="flex justify-between items-center">
+                                    <span class="font-black ${rankStyle}">#${index + 1}</span>
+                                    <div class="lb-score font-black text-green-400 drop-shadow-md">${item.score}</div>
                                 </div>
-                                <div class="text-3xl font-black text-green-400 drop-shadow-md">${item.score}</div>
                             </div>
                         `;
                     });
                 }
 
                 gradeCol.innerHTML = htmlContent;
+                // İsimleri metin olarak yaz (özel karakterler HTML sayılmasın)
+                gradeCol.querySelectorAll('.lb-name').forEach((el, i) => el.textContent = students[i].name);
                 gridContainer.appendChild(gradeCol);
             });
 
             leaderboardList.appendChild(gridContainer);
+
+            // Stiller uygulandıktan sonra ekrana sığdır
+            requestAnimationFrame(() => requestAnimationFrame(fitLeaderboard));
+            setTimeout(fitLeaderboard, 300);
         });
+
+        // Uzun ismi en fazla iki satıra sığana kadar biraz küçült (isim asla kesilmez)
+        function fitName(el) {
+            el.style.fontSize = '';
+            el.style.overflowWrap = 'normal';
+            const base = parseFloat(getComputedStyle(el).fontSize);
+            const tooBig = () => el.scrollWidth > el.clientWidth ||
+                el.offsetHeight > parseFloat(getComputedStyle(el).lineHeight) * 2 + 1;
+            for (let size = base - 0.5; tooBig() && size >= base * 0.55; size -= 0.5) {
+                el.style.fontSize = size + 'px';
+            }
+            // Çok uç durum: tek kelime hâlâ taşıyorsa harften böl
+            el.style.overflowWrap = 'anywhere';
+        }
+
+        // Listenin tamamı ekrana sığacak en büyük ölçeği bul
+        function fitLeaderboard() {
+            if (leaderboardScreen.classList.contains('hidden')) return;
+
+            const fits = (scale) => {
+                leaderboardScreen.style.setProperty('--s', scale);
+                leaderboardList.querySelectorAll('.lb-name').forEach(fitName);
+                return leaderboardList.getBoundingClientRect().bottom <= window.innerHeight - 8;
+            };
+
+            const max = Math.min(1, window.innerWidth / 1280);
+            if (fits(max)) return;
+
+            let low = 0.25, high = max;
+            for (let i = 0; i < 8; i++) {
+                const mid = (low + high) / 2;
+                if (fits(mid)) low = mid; else high = mid;
+            }
+            fits(low);
+        }
+        window.addEventListener('resize', fitLeaderboard);
         socket.on('reveal_rank', (rank) => {
             // Gelen sıraya (3, 2 veya 1) ait tüm gizli kutuları bul
             const elements = document.querySelectorAll(`.reveal-${rank}`);
